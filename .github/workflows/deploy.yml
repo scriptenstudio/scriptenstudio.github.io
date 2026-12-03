@@ -1,4 +1,4 @@
-name: Build & Deploy Scripten Agency (GitHub Pages)
+name: Redirect Deprecated GitHub Pages URL
 
 on:
   workflow_dispatch:
@@ -13,33 +13,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  deploy-redirect:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Generate clean noindex redirect to primary Cloudflare Pages URL
+        run: |
+          mkdir -p redirect-dist
+          printf "User-agent: *\nDisallow: /\n" > redirect-dist/robots.txt
+          cat << 'EOF' > redirect-dist/index.html
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8" />
+              <meta name="robots" content="noindex, nofollow" />
+              <link rel="canonical" href="https://scriptenagency.pages.dev/" />
+              <meta http-equiv="refresh" content="0;url=https://scriptenagency.pages.dev/" />
+              <title>Moved to Scripten Agency</title>
+              <script>
+                window.location.replace(
+                  'https://scriptenagency.pages.dev' +
+                    window.location.pathname +
+                    window.location.search +
+                    window.location.hash
+                );
+              </script>
+            </head>
+            <body style="background:#050506;color:#f4f1ee;font-family:sans-serif;padding:48px;">
+              <p>Moved permanently to <a style="color:#ff4d4d" href="https://scriptenagency.pages.dev/">https://scriptenagency.pages.dev/</a>.</p>
+            </body>
+          </html>
+          EOF
+          cp redirect-dist/index.html redirect-dist/404.html
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build production bundle with active live origin
-        env:
-          VITE_ORDER_WEBHOOK_URL: ${{ vars.VITE_ORDER_WEBHOOK_URL }}
-          VITE_SITE_URL: ${{ vars.VITE_SITE_URL || format('https://{0}.github.io', github.repository_owner) }}
-        run: npm run build
-
-      - name: Upload GitHub Pages artifact
+      - name: Upload redirect artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: redirect-dist
 
-      - name: Deploy to GitHub Pages
+      - name: Deploy redirect to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
