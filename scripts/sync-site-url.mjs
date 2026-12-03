@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const DEFAULT_ORIGIN = 'https://scriptenagency.pages.dev';
+const DEFAULT_ORIGIN = 'https://scripten.pages.dev';
 const rawTarget = (process.env.VITE_SITE_URL || DEFAULT_ORIGIN).trim();
 const targetOrigin = rawTarget.replace(/\/+$/, '');
 
@@ -16,6 +16,7 @@ const PATTERNS = [
   /https:\/\/scripten\.agency/g,
   /https:\/\/scriptenstudio\.pages\.dev/g,
   /https:\/\/scriptenagency\.pages\.dev/g,
+  /https:\/\/scripten\.pages\.dev/g,
 ];
 
 function walkAndRewrite(dir) {
