@@ -7,36 +7,62 @@ const STUDIO_NOTIFICATION_EMAIL = 'scriptenagency@gmail.com';
 const SEND_CLIENT_RECEIPT_EMAIL = true;
 const ORDERS_SHEET_NAME = 'Orders';
 
+function getOrCreateOrdersSheet_() {
+  let ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) {
+    const props = PropertiesService.getScriptProperties();
+    const savedId = props.getProperty('ORDERS_SPREADSHEET_ID');
+    if (savedId) {
+      try {
+        ss = SpreadsheetApp.openById(savedId);
+      } catch (ignore) {
+        ss = null;
+      }
+    }
+    if (!ss) {
+      ss = SpreadsheetApp.create('Scripten Agency Orders');
+      props.setProperty('ORDERS_SPREADSHEET_ID', ss.getId());
+    }
+  }
+  let sheet = ss.getSheetByName(ORDERS_SHEET_NAME);
+  if (!sheet) {
+    const first = ss.getSheets()[0];
+    if (first && first.getLastRow() === 0 && first.getName() === 'Sheet1') {
+      first.setName(ORDERS_SHEET_NAME);
+      sheet = first;
+    } else {
+      sheet = ss.insertSheet(ORDERS_SHEET_NAME);
+    }
+    sheet.appendRow([
+      'Logged At',
+      'Invoice ID',
+      'Issue Date',
+      'Studio Total (USD)',
+      'Client Name',
+      'Client Email',
+      'Company',
+      'VAT / Tax ID',
+      'Project Title',
+      'Category',
+      'Audience Scale',
+      'Words',
+      'Tracks',
+      'Turnaround',
+      'Delivery Date',
+      'Payment Status',
+      'Production Brief',
+    ]);
+    sheet.getRange(1, 1, 1, 17).setFontWeight('bold');
+  }
+  return sheet;
+}
+
 function doPost(e) {
   try {
     const raw = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
     const data = JSON.parse(raw);
 
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    let sheet = ss.getSheetByName(ORDERS_SHEET_NAME);
-    if (!sheet) {
-      sheet = ss.insertSheet(ORDERS_SHEET_NAME);
-      sheet.appendRow([
-        'Logged At',
-        'Invoice ID',
-        'Issue Date',
-        'Studio Total (USD)',
-        'Client Name',
-        'Client Email',
-        'Company',
-        'VAT / Tax ID',
-        'Project Title',
-        'Category',
-        'Audience Scale',
-        'Words',
-        'Tracks',
-        'Turnaround',
-        'Delivery Date',
-        'Payment Status',
-        'Production Brief',
-      ]);
-      sheet.getRange(1, 1, 1, 17).setFontWeight('bold');
-    }
+    const sheet = getOrCreateOrdersSheet_();
 
     const client = data.client || {};
     const project = data.project || {};
