@@ -1,0 +1,62 @@
+{
+  "uf-aftermovie-opener": {
+    "width": 1280,
+    "height": 720,
+    "duration": 32,
+    "sizeKb": 9624
+  },
+  "uf-illi-walkout": {
+    "width": 1280,
+    "height": 538,
+    "duration": 28,
+    "sizeKb": 9257
+  },
+  "uf-kevin-walkout": {
+    "width": 1280,
+    "height": 538,
+    "duration": 34,
+    "sizeKb": 6186
+  },
+  "uf-mensa-walkout": {
+    "width": 1280,
+    "height": 538,
+    "duration": 33,
+    "sizeKb": 11369
+  },
+  "uf-mula-walkout": {
+    "width": 1280,
+    "height": 538,
+    "duration": 36,
+    "sizeKb": 8336
+  },
+  "uf-mainstage-intro": {
+    "width": 1280,
+    "height": 720,
+    "duration": 36,
+    "sizeKb": 7585
+  },
+  "brand-character-ad": {
+    "width": 1280,
+    "height": 720,
+    "duration": 22.6,
+    "sizeKb": 3025
+  },
+  "work-art-monologue": {
+    "width": 1280,
+    "height": 720,
+    "duration": 36,
+    "sizeKb": 5509
+  },
+  "indie-roadtrip-story": {
+    "width": 1280,
+    "height": 720,
+    "duration": 36,
+    "sizeKb": 2771
+  },
+  "radamanth-anime-film": {
+    "width": 1280,
+    "height": 720,
+    "duration": 32,
+    "sizeKb": 3477
+  }
+}

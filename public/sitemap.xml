@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://scripten.agency/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://scripten.agency/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://scripten.agency/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://scripten.agency/de/" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://scripten.agency/nl/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://scripten.agency/es/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://scripten.agency/" />
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://scripten.agency/fr/</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://scripten.agency/de/</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://scripten.agency/nl/</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://scripten.agency/es/</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+</urlset>
