@@ -109,9 +109,7 @@ function uint8ToBase64(bytes: Uint8Array): string {
  * Configure VITE_ORDER_WEBHOOK_URL in .env to auto-email signed PDFs & log orders.
  */
 async function dispatchOrderSilently(payload: Record<string, unknown>): Promise<void> {
-  const webhookUrl = (
-    import.meta as unknown as { env?: Record<string, string | undefined> }
-  ).env?.VITE_ORDER_WEBHOOK_URL;
+  const webhookUrl = import.meta.env.VITE_ORDER_WEBHOOK_URL;
   if (!webhookUrl) return;
   try {
     await fetch(webhookUrl, {
