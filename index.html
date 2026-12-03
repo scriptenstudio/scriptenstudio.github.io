@@ -57,11 +57,18 @@
       rel="stylesheet"
     />
 
+    <script>
+      document.documentElement.classList.add('js-booting');
+    </script>
+
     <style>
       html,
       body {
         background-color: #050506;
         color: #f4f1ee;
+      }
+      html.js-booting .seo-static-fallback {
+        display: none;
       }
       .seo-static-fallback {
         max-width: 960px;
