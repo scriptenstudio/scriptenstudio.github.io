@@ -28,9 +28,6 @@ interface PagesContext {
   env: PagesEnv;
 }
 
-const TRANSITIONAL_GAS_FALLBACK =
-  'https://script.google.com/macros/s/AKfycbyHtQgtw1slsyvv3FU0TtbSltdef3qBN6gBxvF16M0qeLVaei4QmMvCxFq-bLYkvlMa/exec';
-
 const ALLOWED_ORIGINS = new Set([
   'https://scripten.pages.dev',
   'https://scripten.agency',
@@ -315,7 +312,10 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     pdfBase64: pdfBase64 || undefined,
   };
 
-  const targetUrl = env.GAS_WEBHOOK_URL || TRANSITIONAL_GAS_FALLBACK;
+  const targetUrl = env.GAS_WEBHOOK_URL;
+  if (!targetUrl) {
+    return jsonResponse({ ok: false, error: 'webhook_not_configured' }, 503);
+  }
   try {
     const upstreamRes = await fetch(targetUrl, {
       method: 'POST',
