@@ -29,12 +29,12 @@ jobs:
             <head>
               <meta charset="UTF-8" />
               <meta name="robots" content="noindex, nofollow" />
-              <link rel="canonical" href="https://scriptenagency.pages.dev/" />
-              <meta http-equiv="refresh" content="0;url=https://scriptenagency.pages.dev/" />
+              <link rel="canonical" href="https://scripten.pages.dev/" />
+              <meta http-equiv="refresh" content="0;url=https://scripten.pages.dev/" />
               <title>Moved to Scripten Agency</title>
               <script>
                 window.location.replace(
-                  'https://scriptenagency.pages.dev' +
+                  'https://scripten.pages.dev' +
                     window.location.pathname +
                     window.location.search +
                     window.location.hash
@@ -42,7 +42,7 @@ jobs:
               </script>
             </head>
             <body style="background:#050506;color:#f4f1ee;font-family:sans-serif;padding:48px;">
-              <p>Moved permanently to <a style="color:#ff4d4d" href="https://scriptenagency.pages.dev/">https://scriptenagency.pages.dev/</a>.</p>
+              <p>Moved permanently to <a style="color:#ff4d4d" href="https://scripten.pages.dev/">https://scripten.pages.dev/</a>.</p>
             </body>
           </html>
           EOF
