@@ -1,4 +1,4 @@
-name: Build & Deploy Scripten Studio (GitHub Pages)
+name: Build & Deploy Scripten Agency (GitHub Pages)
 
 on:
   push:
@@ -34,7 +34,7 @@ jobs:
       - name: Build production bundle with active live origin
         env:
           VITE_ORDER_WEBHOOK_URL: ${{ vars.VITE_ORDER_WEBHOOK_URL }}
-          VITE_SITE_URL: ${{ vars.VITE_SITE_URL || 'https://scriptenstudio.github.io' }}
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL || format('https://{0}.github.io', github.repository_owner) }}
         run: npm run build
 
       - name: Upload GitHub Pages artifact

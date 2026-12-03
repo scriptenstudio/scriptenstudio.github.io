@@ -116,7 +116,7 @@ export function CinemaHero({ onPlayFeatured, isModalOpen = false }: CinemaHeroPr
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#A89E9E] sm:text-[11px]">
-                VELLEX &nbsp;·&nbsp; SCRIPTEN STUDIO &nbsp;·&nbsp; DEEP MALE ENGLISH VOICE OVER
+                VELLEX &nbsp;·&nbsp; SCRIPTEN AGENCY &nbsp;·&nbsp; DEEP MALE ENGLISH VOICE OVER
               </p>
 
               <h1

@@ -118,7 +118,7 @@ export function ProjectDealFooter() {
         <div className="mt-10 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
           <div className="flex w-full items-stretch sm:w-auto">
             <a
-              href="mailto:scriptenagency@gmail.com?subject=Voiceover%20Booking%20Inquiry%20%E2%80%94%20Scripten%20Studio"
+              href="mailto:scriptenagency@gmail.com?subject=Voiceover%20Booking%20Inquiry%20%E2%80%94%20Scripten%20Agency"
               className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 border border-white/20 bg-[#080405] px-4 py-2.5 text-xs font-medium tracking-wide text-[#F4F1EE] transition-colors hover:border-[#E61919] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
             >
               <span className="break-all">scriptenagency@gmail.com</span>
@@ -170,7 +170,7 @@ export function ProjectDealFooter() {
               height={22}
               className="h-5 w-auto opacity-85"
             />
-            <span>SCRIPTEN STUDIO · VELLEX VOICE PORTFOLIO</span>
+            <span>SCRIPTEN AGENCY · VELLEX VOICE PORTFOLIO</span>
           </div>
           <span>ENGLISH BROADCAST VOICE OVER · DIRECT &amp; CONTRA SETTLEMENT</span>
         </div>

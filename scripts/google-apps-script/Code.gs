@@ -1,5 +1,5 @@
 /**
- * Scripten Studio — Autonomous Order Logger & Signed PDF Mailer (Google Apps Script)
+ * Scripten Agency — Autonomous Order Logger & Signed PDF Mailer (Google Apps Script)
  * Deploy as Web App: Execute as "Me" | Who has access: "Anyone"
  * Then copy the /exec Web App URL into VITE_ORDER_WEBHOOK_URL (.env / Cloudflare / GitHub Variables).
  */
@@ -77,7 +77,7 @@ function doPost(e) {
       (project.title || 'Project');
 
     const studioBody = [
-      'New signed voiceover commission received from Scripten Studio Order Builder.',
+      'New signed voiceover commission received from Scripten Agency Order Builder.',
       '',
       'Invoice Ref: ' + (data.invoiceId || ''),
       'Studio Net Total: $' + (data.studioTotalUsd || 0) + ' USD',
@@ -105,7 +105,7 @@ function doPost(e) {
       const clientBody = [
         'Hi ' + (client.name || 'there') + ',',
         '',
-        'Thank you for booking with Scripten Studio. Your signed order (' + (data.invoiceId || '') + ') is confirmed in our queue.',
+        'Thank you for booking with Scripten Agency. Your signed order (' + (data.invoiceId || '') + ') is confirmed in our queue.',
         '',
         'Project: ' + (project.title || ''),
         'Studio Net Total: $' + (data.studioTotalUsd || 0) + ' USD',
@@ -114,15 +114,15 @@ function doPost(e) {
         'Your signed studio PDF invoice is attached. We will send your secure Contra payment link directly to this email address shortly (approx. $25-$40 Contra buyer fee applies at checkout).',
         '',
         'Best regards,',
-        'Scripten Studio — Vellex Voice Over Agency',
+        'Scripten Agency — Vellex Voice Over Agency',
         'https://contra.com/scripten',
       ].join('\n');
 
       MailApp.sendEmail({
         to: client.email,
         replyTo: STUDIO_NOTIFICATION_EMAIL,
-        name: 'Scripten Studio',
-        subject: 'Order Received · ' + (data.invoiceId || '') + ' — Scripten Studio',
+        name: 'Scripten Agency',
+        subject: 'Order Received · ' + (data.invoiceId || '') + ' — Scripten Agency',
         body: clientBody,
         attachments: attachments,
       });

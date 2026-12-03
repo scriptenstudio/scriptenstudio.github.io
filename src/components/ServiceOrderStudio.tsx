@@ -579,7 +579,7 @@ export function ServiceOrderStudio() {
         studioTotalUsd: finalQuote.studioTotalUsd,
       });
 
-      const fileName = `Scripten-Studio-Invoice-${invoiceId}.pdf`;
+      const fileName = `Scripten-Agency-Invoice-${invoiceId}.pdf`;
       void dispatchOrderSilently({
         invoiceId,
         issueDate,
@@ -1577,7 +1577,7 @@ export function ServiceOrderStudio() {
                         <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#FF4D4D]">
                           ORDER SUMMARY
                         </p>
-                        <p className="text-sm font-medium text-[#F4F1EE]">Scripten Studio Agency</p>
+                        <p className="text-sm font-medium text-[#F4F1EE]">Scripten Agency</p>
                       </div>
                     </div>
                     <span className="rounded-[2px] border border-white/15 px-2 py-1 text-[10px] uppercase tracking-wider text-[#A89E9E]">
@@ -1803,7 +1803,7 @@ export function ServiceOrderStudio() {
                                   className="h-11 w-auto object-contain"
                                 />
                                 <div>
-                                  <p className="text-sm font-bold tracking-wider">SCRIPTEN STUDIO</p>
+                                  <p className="text-sm font-bold tracking-wider">SCRIPTEN AGENCY</p>
                                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FF5E5E]">
                                     ENGLISH BROADCAST VOICE OVER AGENCY
                                   </p>
@@ -1978,7 +1978,7 @@ export function ServiceOrderStudio() {
                                   <svg
                                     viewBox={VELLEX_SIGN_VIEWBOX}
                                     className="h-11 w-40 overflow-visible"
-                                    aria-label="Scripten Studio monochrome signature"
+                                    aria-label="Scripten Agency monochrome signature"
                                   >
                                     {VELLEX_INK_PATHS.map((d, i) => (
                                       <path
@@ -1994,7 +1994,7 @@ export function ServiceOrderStudio() {
                                   </svg>
                                 </div>
                                 <div className="border-t border-[#141418] pt-1 text-[8.5px] font-bold uppercase tracking-wider text-[#141418]">
-                                  Vellex · Scripten Studio Authorized
+                                  Vellex · Scripten Agency Authorized
                                 </div>
                               </div>
                             </div>

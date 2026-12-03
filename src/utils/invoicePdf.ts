@@ -169,8 +169,8 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
 
-  doc.setTitle(`Scripten Studio Invoice - ${payload.invoiceId}`);
-  doc.setAuthor('Scripten Studio');
+  doc.setTitle(`Scripten Agency Invoice - ${payload.invoiceId}`);
+  doc.setAuthor('Scripten Agency');
   doc.setSubject(sanitizePdfText(payload.projectTitle, false));
 
   const [regBytes, semiBytes, boldBytes, logoBytes] = await Promise.all([
@@ -259,7 +259,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     pages.push(page);
     page.drawRectangle({ x: 0, y: height - 42, width, height: 42, color: colObsidian });
     page.drawRectangle({ x: 0, y: height - 44.5, width, height: 2.5, color: colCrimson });
-    drawTextSafe(page, 'SCRIPTEN STUDIO  ·  PRODUCTION BRIEF & TERMS', {
+    drawTextSafe(page, 'SCRIPTEN AGENCY  ·  PRODUCTION BRIEF & TERMS', {
       x: MARGIN_X,
       y: height - 26,
       size: 8.6,
@@ -303,7 +303,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     }
   }
 
-  drawTextSafe(page, 'SCRIPTEN STUDIO', {
+  drawTextSafe(page, 'SCRIPTEN AGENCY', {
     x: MARGIN_X + 46,
     y: height - 34,
     size: 15.5,
@@ -575,7 +575,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     font: fontBold,
     color: colWhite,
   });
-  drawTextSafe(page, 'Payable to Scripten Studio', {
+  drawTextSafe(page, 'Payable to Scripten Agency', {
     x: totalBoxX + 11,
     y: y - 23.5,
     size: 6.4,
@@ -856,7 +856,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   });
   drawRightOn(
     page,
-    'VELLEX  ·  SCRIPTEN STUDIO AUTHORIZED SIGNATORY',
+    'VELLEX  ·  SCRIPTEN AGENCY AUTHORIZED SIGNATORY',
     RIGHT_EDGE,
     sigRuleY - 10,
     6.4,
@@ -875,7 +875,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     });
     drawTextSafe(
       p,
-      'Scripten Studio  ·  scriptenagency@gmail.com  ·  https://contra.com/scripten',
+      'Scripten Agency  ·  scriptenagency@gmail.com  ·  https://contra.com/scripten',
       {
         x: MARGIN_X,
         y: 22,
