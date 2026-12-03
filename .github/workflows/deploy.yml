@@ -1,8 +1,6 @@
 name: Build & Deploy Scripten Agency (GitHub Pages)
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
