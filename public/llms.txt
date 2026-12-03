@@ -11,12 +11,12 @@
 - **AI Clause:** All studio recordings are strictly human voice performance and excluded from AI voice cloning or dataset training.
 
 ## Core Services & Transparent Pricing (USD)
-- **Ads & Commercials:** `$100` base (up to 100 words), `+$35` per extra 100-word block.
+- **Ads & Commercials:** `$100` base (up to 100 words), `+$15` per extra 100-word block.
 - **Festivals & Live Events (Audience-Scaled):**
-  - Up to 1,000 Guests (Club / Intimate Venue): `$150` base (100w)
-  - 1,000 – 3,000 Guests (Regional Event / Stage): `$320` base (100w)
-  - 3,000 – 7,500 Guests (Major Festival ~5k Crowd): `$520` base (100w)
-  - 7,500 – 20,000+ Guests (Arena / Mega Mainstage): `$790` base (100w)
+  - Up to 1,000 Guests (Club / Intimate Venue): `$150` base (100 words)
+  - 1,000 – 3,000 Guests (Regional Event / Stage): `$320` base (100 words)
+  - 3,000 – 7,500 Guests (Major Festival ~5k Crowd): `$520` base (100 words)
+  - 7,500 – 20,000+ Guests (Arena / Mega Mainstage): `$790` base (100 words)
   - Separate DJ / artist / stage WAV track splits: **Included Free (`$0`)**
 - **Documentary & Film Narration:** `$110` base (up to 500 words), `+$45` per extra 500-word block.
 

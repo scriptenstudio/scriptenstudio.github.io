@@ -128,6 +128,27 @@
   scrollbar-width: none;
 }
 
+/* Offset slim scrollbar cleanly inside locked Order workflow container */
+.studio-scroll {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(230, 25, 25, 0.42) rgba(255, 255, 255, 0.04);
+}
+.studio-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.studio-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 3px;
+}
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: rgba(230, 25, 25, 0.45);
+  border-radius: 3px;
+}
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 26, 26, 0.72);
+}
+
 /* Crisp Non-Noisy Editorial Scarlet Glow Line & Velvet CTA */
 .cinema-tab-line {
   background: linear-gradient(90deg, #c41414 0%, #ff1a1a 60%, #ff4d4d 100%);

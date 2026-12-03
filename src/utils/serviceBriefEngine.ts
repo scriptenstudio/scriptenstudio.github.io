@@ -46,28 +46,28 @@ export const FESTIVAL_AUDIENCE_TIERS: FestivalAudienceTier[] = [
   {
     id: 'club_under_1k',
     label: 'Up to 1,000 Guests — Club / Intimate Venue',
-    sublabel: 'Club nights, boutique showcases & small indoor stages (100w base)',
+    sublabel: 'Club nights, boutique showcases & small indoor stages (100 words base)',
     basePriceUsd: 150,
     badge: '$150 base',
   },
   {
     id: 'stage_1k_3k',
     label: '1,000 – 3,000 Guests — Regional Event / Stage',
-    sublabel: 'Mid-size concerts, city festivals & multi-room venues (100w base)',
+    sublabel: 'Mid-size concerts, city festivals & multi-room venues (100 words base)',
     basePriceUsd: 320,
     badge: '$320 base',
   },
   {
     id: 'festival_3k_7k',
     label: '3,000 – 7,500 Guests — Major Festival (~5k Crowd)',
-    sublabel: 'Mainstage ceremonies, headline walkouts & PA broadcast (100w base)',
+    sublabel: 'Mainstage ceremonies, headline walkouts & PA broadcast (100 words base)',
     basePriceUsd: 520,
     badge: '$520 base',
   },
   {
     id: 'arena_7k_20k',
     label: '7,500 – 20,000+ Guests — Arena / Mega Mainstage',
-    sublabel: 'Large outdoor festivals, stadiums & international tours (100w base)',
+    sublabel: 'Large outdoor festivals, stadiums & international tours (100 words base)',
     basePriceUsd: 790,
     badge: '$790 base',
   },
@@ -77,11 +77,11 @@ export const SERVICE_CATEGORIES: ServiceCategorySpec[] = [
   {
     id: 'ads',
     label: 'Ads & Commercials',
-    sublabel: 'TV, Radio & Brand Spots · $100 (100w) + $35 / 100w',
+    sublabel: 'TV, Radio & Brand Spots · $100 (100 words) + $15 per 100 words',
     basePriceUsd: 100,
     baseWords: 100,
     extraWordBlock: 100,
-    extraWordPriceUsd: 35,
+    extraWordPriceUsd: 15,
     defaultTurnaround: '48 hours',
   },
   {
@@ -91,13 +91,13 @@ export const SERVICE_CATEGORIES: ServiceCategorySpec[] = [
     basePriceUsd: 150,
     baseWords: 100,
     extraWordBlock: 100,
-    extraWordPriceUsd: 35,
+    extraWordPriceUsd: 15,
     defaultTurnaround: '48 hours',
   },
   {
     id: 'documentary',
     label: 'Documentary & Narration',
-    sublabel: 'YouTube Docs, Essays & Film · $110 (500w) + $45 / 500w',
+    sublabel: 'YouTube Docs, Essays & Film · $110 (500 words) + $45 per 500 words',
     basePriceUsd: 110,
     baseWords: 500,
     extraWordBlock: 500,
@@ -321,7 +321,7 @@ export function calculateOrderQuote(params: {
     {
       label: baseTitle,
       detail: audienceTier
-        ? `Includes up to ${category.baseWords}w · English 48kHz / 24-bit WAV + MP3`
+        ? `Includes up to ${category.baseWords} words · English 48kHz / 24-bit WAV + MP3`
         : 'English Studio Recording · 48kHz / 24-bit WAV + MP3 master',
       amountUsd: effectiveBasePriceUsd,
     },
@@ -330,7 +330,7 @@ export function calculateOrderQuote(params: {
   if (extraWordsUsd > 0) {
     lineItems.push({
       label: `Extended Script Volume (Total up to ${billedWords} words)`,
-      detail: `+${extraWordBlocks} × ${category.extraWordBlock}-word block (+$${category.extraWordPriceUsd}/block)`,
+      detail: `+${extraWordBlocks} × ${category.extraWordBlock}-word block (+$${category.extraWordPriceUsd} per ${category.extraWordBlock} words)`,
       amountUsd: extraWordsUsd,
     });
   }

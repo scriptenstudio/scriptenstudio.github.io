@@ -126,22 +126,22 @@ async function dispatchOrderSilently(payload: Record<string, unknown>): Promise<
   }
 }
 
-/** Reusable crisp tall geometric price readout without serif numerals */
+/** Reusable crisp tall geometric price readout with X-axis aligned dollar symbol in emerald */
 function PriceFigure({
   amount,
   sizeClass = 'text-3xl sm:text-4xl',
-  dollarClass = 'text-[#FF4D4D]',
+  colorClass = 'text-emerald-400',
 }: {
   amount: number;
   sizeClass?: string;
-  dollarClass?: string;
+  colorClass?: string;
 }) {
   return (
     <span
-      className={`inline-flex items-baseline font-sans font-bold tracking-tight tabular-nums leading-none text-[#F4F1EE] ${sizeClass}`}
+      className={`inline-flex items-center font-sans font-bold tracking-tight tabular-nums leading-none ${colorClass} ${sizeClass}`}
     >
-      <span className={`mr-0.5 text-[0.88em] font-semibold leading-none ${dollarClass}`}>$</span>
-      <span>{amount}</span>
+      <span className="leading-none">$</span>
+      <span className="leading-none">{amount}</span>
     </span>
   );
 }
@@ -781,7 +781,7 @@ export function ServiceOrderStudio() {
                                 {ord.projectTitle}
                               </span>
                               <span className="mt-0.5 block text-[11px] text-[#A89E9E]">
-                                {ord.invoiceId} · {ord.wordCount}w
+                                {ord.invoiceId} · {ord.wordCount} words
                                 {ord.categoryId === 'festivals' ? ` · ${ord.festivalTrackCount} cuts` : ''}
                               </span>
                             </div>
@@ -928,7 +928,7 @@ export function ServiceOrderStudio() {
 
                 {/* FLEXIBLE MIDDLE CONTAINER */}
                 <div className="mt-2.5 flex min-h-0 flex-1 flex-col justify-between rounded-[2px] border border-white/12 bg-[#080506] p-3.5 sm:mt-3 sm:p-5">
-                  <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+                  <div className="studio-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-3.5 sm:-mr-2 sm:pr-5">
                     {/* STEP 1: SCOPE */}
                     {activeStep === 0 && (
                       <div className="space-y-3 sm:space-y-3.5">
@@ -941,6 +941,7 @@ export function ServiceOrderStudio() {
                         <StudioSelect
                           label="Category"
                           required
+                          badgeTone="green"
                           value={categoryId}
                           onChange={handleCategoryChange}
                           options={SERVICE_CATEGORIES.map((c) => ({
@@ -956,6 +957,7 @@ export function ServiceOrderStudio() {
                             <StudioSelect
                               label="Event Audience Scale"
                               required
+                              badgeTone="green"
                               value={festivalAudienceId}
                               onChange={setFestivalAudienceId}
                               options={FESTIVAL_AUDIENCE_TIERS.map((a) => ({
@@ -968,6 +970,7 @@ export function ServiceOrderStudio() {
 
                             <StudioSelect
                               label="Artist / Stage Cuts"
+                              badgeTone="green"
                               value={String(festivalTrackCount)}
                               onChange={(v) => setFestivalTrackCount(Number(v))}
                               options={FESTIVAL_CUT_OPTIONS}
@@ -1018,12 +1021,12 @@ export function ServiceOrderStudio() {
                         </div>
 
                         <div className="rounded-[2px] border border-white/12 bg-[#050506] p-3">
-                          <div className="flex items-center justify-between text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span className="font-semibold uppercase tracking-[0.1em] text-[#F4F1EE]">
-                              Word Count Ceiling
+                              Script Word Count
                             </span>
-                            <span className="font-sans font-semibold tabular-nums text-[#FF4D4D]">
-                              {quote.billedWords}w (+${quote.category.extraWordPriceUsd}/{quote.category.extraWordBlock}w)
+                            <span className="rounded-[2px] border border-emerald-500/35 bg-emerald-950/35 px-2 py-0.5 font-sans text-[11px] font-semibold tabular-nums text-emerald-300">
+                              {quote.billedWords} words (+${quote.category.extraWordPriceUsd} per {quote.category.extraWordBlock} words)
                             </span>
                           </div>
                           <div className="mt-2 flex items-center gap-2.5">
@@ -1077,7 +1080,7 @@ export function ServiceOrderStudio() {
                         </div>
 
                         <div>
-                          <div className="mb-1 flex items-center justify-between gap-2">
+                          <div className="mb-1.5 flex items-end justify-between gap-2">
                             <label
                               htmlFor="srv-script"
                               className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#A89E9E]"
@@ -1085,9 +1088,14 @@ export function ServiceOrderStudio() {
                               Voiceover Script (Optional if drafting)
                             </label>
                             {metrics.wordCount > 0 && (
-                              <span className="rounded-[2px] bg-[#240406] px-2 py-0.5 text-[10px] font-medium text-[#FF4D4D]">
-                                {metrics.wordCount}w · ~{metrics.estimatedDurationLabel}
-                              </span>
+                              <div className="flex shrink-0 flex-col items-end rounded-[2px] border border-emerald-500/35 bg-emerald-950/35 px-2.5 py-1 text-right leading-tight">
+                                <span className="whitespace-nowrap font-sans text-[10.5px] font-semibold tabular-nums text-emerald-300">
+                                  {metrics.wordCount} {metrics.wordCount === 1 ? 'word' : 'words'}
+                                </span>
+                                <span className="whitespace-nowrap font-sans text-[9.5px] font-medium tabular-nums text-[#A89E9E]">
+                                  Est. {metrics.estimatedDurationLabel}
+                                </span>
+                              </div>
                             )}
                           </div>
                           <textarea
@@ -1155,6 +1163,7 @@ export function ServiceOrderStudio() {
                         <StudioSelect
                           label="Usage & Broadcast License"
                           required
+                          badgeTone="white"
                           value={usageId}
                           onChange={setUsageId}
                           options={USAGE_RIGHTS_TIERS.map((u) => ({
@@ -1199,7 +1208,7 @@ export function ServiceOrderStudio() {
                                       </span>
                                     </div>
                                   </div>
-                                  <span className="shrink-0 font-sans text-xs font-semibold tabular-nums text-[#FF4D4D]">
+                                  <span className="shrink-0 font-sans text-xs font-semibold tabular-nums text-[#F4F1EE]">
                                     +${addon.priceUsd}
                                   </span>
                                 </label>
@@ -1389,13 +1398,13 @@ export function ServiceOrderStudio() {
                             ))}
                           </ul>
 
-                          <div className="flex items-baseline justify-between border-t border-white/15 pt-2.5">
+                          <div className="flex items-center justify-between border-t border-white/15 pt-2.5">
                             <div>
                               <span className="block text-[10px] font-semibold uppercase tracking-[0.15em] text-[#A89E9E]">
                                 Studio Net Total ({clientName || 'Client'})
                               </span>
                               <span className="text-[10.5px] text-[#A89E9E]">
-                                Up to {quote.billedWords}w
+                                Up to {quote.billedWords} words
                                 {categoryId === 'festivals' ? ` · ${quote.festivalTrackCount} cuts` : ''}
                               </span>
                             </div>
@@ -1429,7 +1438,7 @@ export function ServiceOrderStudio() {
                                   quote.audienceTier
                                     ? ` (${quote.audienceTier.label.split('—')[0].trim()})`
                                     : ''
-                                } · Up to ${quote.billedWords}w`,
+                                } · Up to ${quote.billedWords} words`,
                               ],
                               ...(categoryId === 'festivals'
                                 ? [
@@ -1488,7 +1497,7 @@ export function ServiceOrderStudio() {
                   </div>
 
                   {/* PINNED BOTTOM NAVIGATION BAR (ZERO duplicate CTA on PC!) */}
-                  <div className="mt-3 flex shrink-0 items-center justify-between gap-1.5 border-t cinema-rule pt-3 sm:gap-2">
+                  <div className="mt-3 flex shrink-0 items-center justify-between gap-2 border-t cinema-rule pt-3">
                     <button
                       type="button"
                       disabled={activeStep === 0}
@@ -1498,17 +1507,6 @@ export function ServiceOrderStudio() {
                       <ArrowLeft className="h-3.5 w-3.5" />
                       <span>Previous</span>
                     </button>
-
-                    {activeStep < 4 && (
-                      <button
-                        type="button"
-                        onClick={() => goToStep(4)}
-                        className="inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[2px] border border-white/15 bg-[#050506] px-2 font-sans text-[10px] font-semibold tabular-nums text-[#F4F1EE] hover:border-[#E61919] lg:hidden"
-                      >
-                        <span className="text-[#FF4D4D]">${quote.studioTotalUsd}</span>
-                        <span className="uppercase tracking-wider text-[#A89E9E]">Summary →</span>
-                      </button>
-                    )}
 
                     <span className="hidden text-[11px] uppercase tracking-wider text-[#A89E9E] lg:inline">
                       {activeStep === 4
@@ -1586,7 +1584,7 @@ export function ServiceOrderStudio() {
                     </span>
                   </div>
 
-                  <ul className="mt-3 divide-y divide-white/8 text-xs lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+                  <ul className="studio-scroll -mr-1.5 mt-3 divide-y divide-white/8 text-xs lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3.5">
                     {quote.lineItems.map((item, idx) => (
                       <li key={idx} className="flex items-start justify-between gap-3 py-2.5">
                         <div className="min-w-0 flex-1">
@@ -1606,7 +1604,7 @@ export function ServiceOrderStudio() {
                     ))}
                   </ul>
 
-                  <div className="mt-4 flex items-baseline justify-between border-t border-white/15 pt-4">
+                  <div className="mt-4 flex items-center justify-between border-t border-white/15 pt-4">
                     <div>
                       <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#A89E9E]">
                         Studio Invoice Total
@@ -1864,7 +1862,7 @@ export function ServiceOrderStudio() {
                                   {generatedInvoice.snapshot.audienceSummary
                                     ? ` (${generatedInvoice.snapshot.audienceSummary})`
                                     : ''}{' '}
-                                  · Up to {generatedInvoice.snapshot.billedWords}w
+                                  · Up to {generatedInvoice.snapshot.billedWords} words
                                   {generatedInvoice.snapshot.categoryId === 'festivals'
                                     ? ` (${generatedInvoice.snapshot.festivalTrackCount} cuts)`
                                     : ''}

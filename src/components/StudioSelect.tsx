@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown, X } from 'lucide-react';
 
 export interface StudioSelectOption<T extends string = string> {
   value: T;
@@ -8,48 +9,68 @@ export interface StudioSelectOption<T extends string = string> {
   badge?: string;
 }
 
+export type StudioBadgeTone = 'green' | 'white' | 'red';
+
 interface StudioSelectProps<T extends string> {
   label: string;
   value: T;
   options: StudioSelectOption<T>[];
   onChange: (value: T) => void;
   required?: boolean;
+  badgeTone?: StudioBadgeTone;
 }
 
+const BADGE_CLASSES: Record<StudioBadgeTone, string> = {
+  green: 'border border-emerald-500/40 bg-emerald-950/45 text-emerald-300',
+  white: 'border border-white/25 bg-white/10 text-white',
+  red: 'border border-[#E61919]/45 bg-[#240406] text-[#FF4D4D]',
+};
+
+/**
+ * Studio selector opening a centered blurred-backdrop selection dialog so every option
+ * is readable at once without cramped inner dropdown clipping on mobile or desktop.
+ */
 export function StudioSelect<T extends string>({
   label,
   value,
   options,
   onChange,
   required = false,
+  badgeTone = 'green',
 }: StudioSelectProps<T>) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const btnId = useId();
-  const listId = useId();
+  const titleId = useId();
 
   const selected = options.find((o) => o.value === value) ?? options[0];
+  const badgeStyle = BADGE_CLASSES[badgeTone];
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
         setOpen(false);
+        triggerRef.current?.focus?.({ preventScroll: true });
       }
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDown);
+      document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
 
+  const closeModal = () => {
+    setOpen(false);
+    triggerRef.current?.focus?.({ preventScroll: true });
+  };
+
   return (
-    <div ref={rootRef} className="relative">
+    <div className="relative">
       <label
         htmlFor={btnId}
         className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#A89E9E]"
@@ -58,12 +79,12 @@ export function StudioSelect<T extends string>({
       </label>
 
       <button
+        ref={triggerRef}
         id={btnId}
         type="button"
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-expanded={open}
-        aria-controls={listId}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => setOpen(true)}
         className={`flex min-h-[42px] w-full items-center justify-between gap-2.5 rounded-[2px] border px-3 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:min-h-[46px] sm:px-3.5 ${
           open
             ? 'border-[#E61919] bg-[#160507]'
@@ -76,7 +97,9 @@ export function StudioSelect<T extends string>({
               {selected.label}
             </span>
             {selected.badge && (
-              <span className="shrink-0 rounded-[2px] bg-[#240406] px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#FF4D4D]">
+              <span
+                className={`shrink-0 rounded-[2px] px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider ${badgeStyle}`}
+              >
                 {selected.badge}
               </span>
             )}
@@ -95,52 +118,89 @@ export function StudioSelect<T extends string>({
         />
       </button>
 
-      {open && (
-        <ul
-          id={listId}
-          role="listbox"
-          aria-labelledby={btnId}
-          className="absolute left-0 right-0 z-30 mt-1.5 max-h-72 overflow-auto rounded-[2px] border border-[#E61919]/65 bg-[#090506] p-1 shadow-[0_14px_38px_rgba(0,0,0,0.85)]"
-        >
-          {options.map((opt) => {
-            const isSelected = opt.value === value;
-            return (
-              <li key={opt.value} role="option" aria-selected={isSelected}>
+      {open &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            data-studio-select-modal="true"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closeModal();
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          >
+            <div className="flex max-h-[84dvh] w-full max-w-lg flex-col overflow-hidden rounded-[2px] border border-[#E61919]/65 bg-[#080405] shadow-[0_24px_80px_rgba(0,0,0,0.95)]">
+              <div className="flex shrink-0 items-center justify-between border-b cinema-rule bg-[#0B0506] px-4 py-3 sm:px-5">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#FF4D4D]">
+                    Select Option
+                  </p>
+                  <h4 id={titleId} className="text-sm font-semibold text-[#F4F1EE] sm:text-base">
+                    {label}
+                  </h4>
+                </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    onChange(opt.value);
-                    setOpen(false);
-                  }}
-                  className={`flex w-full items-start justify-between gap-2.5 rounded-[2px] px-3 py-2.5 text-left transition-colors ${
-                    isSelected
-                      ? 'bg-[#240406] text-white'
-                      : 'text-[#D8D0CE] hover:bg-white/[0.06] hover:text-white'
-                  }`}
+                  onClick={closeModal}
+                  aria-label={`Close ${label} selector`}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-[2px] border border-white/15 bg-[#050506] text-[#A89E9E] transition-colors hover:border-[#E61919] hover:text-white"
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2 text-sm font-medium">
-                      <span>{opt.label}</span>
-                      {opt.badge && (
-                        <span className="rounded-[2px] bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#FF4D4D]">
-                          {opt.badge}
-                        </span>
-                      )}
-                    </span>
-                    {opt.sublabel && (
-                      <span className="mt-0.5 block text-[11px] leading-snug text-[#A89E9E]">
-                        {opt.sublabel}
-                      </span>
-                    )}
-                  </span>
-
-                  {isSelected && <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#FF4D4D]" />}
+                  <X className="h-4 w-4" />
                 </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+              </div>
+
+              <ul
+                role="listbox"
+                aria-labelledby={titleId}
+                className="studio-scroll min-h-0 flex-1 space-y-2 overflow-y-auto p-3.5 sm:p-4"
+              >
+                {options.map((opt) => {
+                  const isSelected = opt.value === value;
+                  return (
+                    <li key={opt.value} role="option" aria-selected={isSelected}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChange(opt.value);
+                          closeModal();
+                        }}
+                        className={`flex w-full items-start justify-between gap-3 rounded-[2px] border px-3.5 py-3 text-left transition-colors ${
+                          isSelected
+                            ? 'border-[#E61919] bg-[#240406]/70 text-white'
+                            : 'border-white/10 bg-[#050506] text-[#D8D0CE] hover:border-white/30 hover:bg-white/[0.04] hover:text-white'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-medium text-[#F4F1EE]">{opt.label}</span>
+                            {opt.badge && (
+                              <span
+                                className={`rounded-[2px] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${badgeStyle}`}
+                              >
+                                {opt.badge}
+                              </span>
+                            )}
+                          </div>
+                          {opt.sublabel && (
+                            <p className="mt-1 text-xs leading-snug text-[#A89E9E]">
+                              {opt.sublabel}
+                            </p>
+                          )}
+                        </div>
+
+                        {isSelected && (
+                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

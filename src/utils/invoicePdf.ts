@@ -384,7 +384,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
         payload.quote.audienceTier
           ? ` (${payload.quote.audienceTier.label.split('—')[0].trim()})`
           : ''
-      } · Up to ${payload.quote.billedWords}w${
+      } · Up to ${payload.quote.billedWords} words${
         payload.quote.category.id === 'festivals'
           ? ` (${payload.quote.festivalTrackCount} cuts)`
           : ''
@@ -675,7 +675,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   if (payload.scriptText.trim()) {
     const cleanScript = payload.scriptText.trim().replace(/\s+/g, ' ');
     briefItems.push(
-      `Script (${payload.metrics.wordCount}w · ~${payload.metrics.estimatedDurationLabel}): "${cleanScript.slice(
+      `Script (${payload.metrics.wordCount} words · ~${payload.metrics.estimatedDurationLabel}): "${cleanScript.slice(
         0,
         1400
       )}${cleanScript.length > 1400 ? ' [...]' : ''}"`
