@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const DEFAULT_ORIGIN = 'https://scriptenagency.pages.dev';
-const rawTarget = (process.env.VITE_SITE_URL || process.env.CF_PAGES_URL || DEFAULT_ORIGIN).trim();
+const rawTarget = (process.env.VITE_SITE_URL || DEFAULT_ORIGIN).trim();
 const targetOrigin = rawTarget.replace(/\/+$/, '');
 
 const distDir = path.resolve('dist');
