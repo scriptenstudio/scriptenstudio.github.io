@@ -14,6 +14,7 @@ import {
   Lock,
   Plus,
   RotateCcw,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -21,7 +22,12 @@ import {
   calculateOrderQuote,
   DELIVERABLE_FORMATS,
   FESTIVAL_AUDIENCE_TIERS,
+  isValidHttpUrl,
+  isValidSingleEmail,
+  LEGAL_CLAUSES,
+  ORDER_INPUT_LIMITS,
   parseScriptMetrics,
+  RIGHTS_POLICY_POINTS,
   SERVICE_CATEGORIES,
   STUDIO_ADDONS,
   USAGE_RIGHTS_TIERS,
@@ -34,10 +40,12 @@ import {
   type VocalToneId,
 } from '../utils/serviceBriefEngine';
 import {
+  clearSavedOrderHistory,
   findOrdersByEmail,
   saveOrderToRegistry,
   type StoredClientOrder,
 } from '../utils/orderRegistry';
+import { trapTabInsideContainer } from '../utils/focusTrap';
 import { VELLEX_INK_PATHS, VELLEX_SIGN_VIEWBOX } from '../utils/vellexSignature';
 import { SignatureCanvas } from './SignatureCanvas';
 import { StudioSelect, type StudioSelectOption } from './StudioSelect';
@@ -55,7 +63,7 @@ const WORKFLOW_STEPS: { idx: WorkflowStepIndex; label: string }[] = [
 const FESTIVAL_CUT_OPTIONS: StudioSelectOption<string>[] = [
   {
     value: '1',
-    label: 'Single Continuous Master Track',
+    label: 'Single Continuous Track',
     sublabel: 'One opener, DJ drop, trailer, or promo read',
     badge: 'Included',
   },
@@ -64,7 +72,7 @@ const FESTIVAL_CUT_OPTIONS: StudioSelectOption<string>[] = [
     return {
       value: String(count),
       label: `${count} Separate Stage Tracks`,
-      sublabel: 'Separate cue-named WAV file per artist/stage (No extra fee)',
+      sublabel: 'Individually labeled WAV files per artist or stage (Free)',
       badge: 'Included',
     };
   }),
@@ -83,8 +91,17 @@ function generateInvoiceRef(): string {
   const y = d.getFullYear().toString().slice(-2);
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
-  const rnd = Math.floor(1000 + Math.random() * 9000);
-  return `INV-SCR-${y}${m}${day}-${rnd}`;
+  let suffix = '';
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint8Array(3);
+    crypto.getRandomValues(buf);
+    suffix = Array.from(buf, (b) => b.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase();
+  } else {
+    suffix = String(Math.floor(100000 + Math.random() * 900000));
+  }
+  return `INV-SCR-${y}${m}${day}-${suffix}`;
 }
 
 function formatIssueDate(): string {
@@ -104,25 +121,36 @@ function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-const DEFAULT_ORDER_WEBHOOK_URL =
-  'https://script.google.com/macros/s/AKfycbyHtQgtw1slsyvv3FU0TtbSltdef3qBN6gBxvF16M0qeLVaei4QmMvCxFq-bLYkvlMa/exec';
+type OrderDispatchStatus = 'syncing' | 'confirmed' | 'fallback';
 
 /**
- * Silent webhook bridge wired to Google Apps Script (doPost) endpoint.
- * Reads VITE_ORDER_WEBHOOK_URL override when present, defaulting cleanly to production webhook.
+ * Same-origin Cloudflare Pages API bridge (/api/orders).
+ * Returns verifiable server confirmation instead of opaque `no-cors` fire-and-forget.
  */
-async function dispatchOrderSilently(payload: Record<string, unknown>): Promise<void> {
-  const webhookUrl = import.meta.env.VITE_ORDER_WEBHOOK_URL || DEFAULT_ORDER_WEBHOOK_URL;
-  if (!webhookUrl) return;
+async function submitOrderToApi(
+  payload: Record<string, unknown>
+): Promise<{ ok: boolean; error?: string }> {
+  const endpoint = import.meta.env.VITE_ORDER_API_URL || '/api/orders';
   try {
-    await fetch(webhookUrl, {
+    const res = await fetch(endpoint, {
       method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+    if (!res.ok) {
+      let errCode = `http_${res.status}`;
+      try {
+        const j = (await res.json()) as { error?: string };
+        if (j?.error) errCode = j.error;
+      } catch {
+        // Ignore parse failures on non-JSON responses
+      }
+      return { ok: false, error: errCode };
+    }
+    const json = (await res.json()) as { ok?: boolean; error?: string };
+    return json?.ok ? { ok: true } : { ok: false, error: json?.error || 'rejected' };
   } catch {
-    // Non-blocking fallback so invoice PDF generation always completes cleanly
+    return { ok: false, error: 'network_error' };
   }
 }
 
@@ -185,17 +213,23 @@ export function ServiceOrderStudio() {
   const [companyName, setCompanyName] = useState('');
   const [vatOrTaxId, setVatOrTaxId] = useState('');
   const [clientSignatureDataUrl, setClientSignatureDataUrl] = useState<string | null>(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const [formError, setFormError] = useState<string | null>(null);
+  const [historyClearedNotice, setHistoryClearedNotice] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [invoiceViewMode, setInvoiceViewMode] = useState<'sheet' | 'pdf'>('sheet');
+  const [dispatchStatus, setDispatchStatus] = useState<OrderDispatchStatus>('syncing');
+  const [dispatchErrorCode, setDispatchErrorCode] = useState<string | null>(null);
+  const [lastApiPayload, setLastApiPayload] = useState<Record<string, unknown> | null>(null);
   const [generatedInvoice, setGeneratedInvoice] = useState<{
     invoiceId: string;
     issueDate: string;
     pdfUrl: string;
     fileName: string;
     signature: string;
+    briefText: string;
     snapshot: {
       clientName: string;
       companyName: string;
@@ -228,8 +262,15 @@ export function ServiceOrderStudio() {
   const clientNameRef = useRef<HTMLInputElement>(null);
   const clientEmailRef = useRef<HTMLInputElement>(null);
   const deliveryDateRef = useRef<HTMLInputElement>(null);
+  const invoiceDialogCardRef = useRef<HTMLDivElement>(null);
   const invoiceModalCloseRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hash === '#order' && window.scrollY < 40) {
+      document.getElementById('order')?.scrollIntoView({ behavior: 'auto' });
+    }
+  }, []);
 
   useEffect(() => {
     const activeUrl = generatedInvoice?.pdfUrl;
@@ -242,7 +283,11 @@ export function ServiceOrderStudio() {
     if (!isInvoiceModalOpen) return;
     previousFocusRef.current = document.activeElement as HTMLElement | null;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsInvoiceModalOpen(false);
+      if (e.key === 'Escape') {
+        setIsInvoiceModalOpen(false);
+        return;
+      }
+      trapTabInsideContainer(e, invoiceDialogCardRef.current);
     };
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -274,9 +319,9 @@ export function ServiceOrderStudio() {
   );
 
   const matchedOrdersInClientStep = useMemo(() => {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim())) return [];
+    if (!isValidSingleEmail(clientEmail)) return [];
     return findOrdersByEmail(clientEmail);
-  }, [clientEmail, isUnlocked]);
+  }, [clientEmail, isUnlocked, historyClearedNotice]);
 
   const selectedTone = VOCAL_TONES.find((t) => t.id === toneId) ?? VOCAL_TONES[0];
   const selectedFormat =
@@ -291,7 +336,8 @@ export function ServiceOrderStudio() {
     requestAnimationFrame(() => {
       if (!cockpitRef.current) return;
       const top = cockpitRef.current.getBoundingClientRect().top + window.scrollY - 62;
-      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: Math.max(0, top), behavior: reduced ? 'auto' : 'smooth' });
     });
   };
 
@@ -354,7 +400,7 @@ export function ServiceOrderStudio() {
   );
 
   const stepCompleted: Record<WorkflowStepIndex, boolean> = useMemo(() => {
-    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim());
+    const emailValid = isValidSingleEmail(clientEmail);
     const dateValid = Boolean(deliveryDate.trim() && deliveryDate.trim() >= getTodayIso());
     return {
       0: Boolean(projectTitle.trim()),
@@ -363,7 +409,7 @@ export function ServiceOrderStudio() {
         pronunciationNotes.trim().length > 0 ||
         (visitedSteps.has(1) && activeStep > 1),
       2: visitedSteps.has(2) || activeStep > 2,
-      3: Boolean(clientName.trim() && emailValid && dateValid && clientSignatureDataUrl),
+      3: Boolean(clientName.trim() && emailValid && dateValid && clientSignatureDataUrl && acceptedTerms),
       4: Boolean(generatedInvoice && !isInvoiceStale),
     };
   }, [
@@ -376,6 +422,7 @@ export function ServiceOrderStudio() {
     clientEmail,
     deliveryDate,
     clientSignatureDataUrl,
+    acceptedTerms,
     generatedInvoice,
     isInvoiceStale,
   ]);
@@ -426,6 +473,8 @@ export function ServiceOrderStudio() {
     setCompanyName(prev.companyName);
     setVatOrTaxId(prev.vatOrTaxId);
     setDeliveryDate('');
+    setClientSignatureDataUrl(null);
+    setAcceptedTerms(false);
     setLoadedFromInvoiceRef(prev.invoiceId);
     setFormError(null);
     setIsUnlocked(true);
@@ -443,6 +492,17 @@ export function ServiceOrderStudio() {
     setFormError(null);
   };
 
+  const handleClearBrowserHistory = () => {
+    clearSavedOrderHistory();
+    setFoundHistory([]);
+    setMatchedClearFeedback();
+  };
+
+  const setMatchedClearFeedback = () => {
+    setHistoryClearedNotice(true);
+    window.setTimeout(() => setHistoryClearedNotice(false), 2600);
+  };
+
   const handleReturningLookup = () => {
     setLookupAttempted(true);
     setFoundHistory(findOrdersByEmail(lookupEmail));
@@ -458,35 +518,52 @@ export function ServiceOrderStudio() {
   };
 
   const validateClientStep = (): string | null => {
-    if (!clientName.trim()) {
+    if (!clientName.trim() || clientName.trim().length < 2) {
       requestAnimationFrame(() => clientNameRef.current?.focus());
-      return 'Please enter your Full Name in Client.';
+      return 'Please enter your Full Name (at least 2 characters) in Client.';
     }
-    if (!clientEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim())) {
+    if (!isValidSingleEmail(clientEmail)) {
       requestAnimationFrame(() => clientEmailRef.current?.focus());
-      return 'Please enter a valid Email in Client.';
+      return 'Please enter a valid Email address in Client.';
     }
     if (!deliveryDate.trim()) {
       requestAnimationFrame(() => deliveryDateRef.current?.focus());
-      return 'Required Delivery Date is mandatory — please pick a date.';
+      return 'Target Delivery Date is required — please pick a date.';
     }
     if (deliveryDate.trim() < getTodayIso()) {
       requestAnimationFrame(() => deliveryDateRef.current?.focus());
       return 'Delivery Date cannot be in the past.';
     }
     if (!clientSignatureDataUrl) {
-      return 'Please sign the Client Agreement Signature box before continuing.';
+      return 'Please draw or type your signature before generating the booking PDF.';
+    }
+    if (!acceptedTerms) {
+      return 'Please confirm acceptance of the Terms of Service & Privacy Policy.';
     }
     return null;
+  };
+
+  const handleRetryDispatch = async () => {
+    if (!lastApiPayload) return;
+    setDispatchStatus('syncing');
+    setDispatchErrorCode(null);
+    const res = await submitOrderToApi(lastApiPayload);
+    setDispatchStatus(res.ok ? 'confirmed' : 'fallback');
+    setDispatchErrorCode(res.ok ? null : res.error || 'sync_unavailable');
   };
 
   const handleOrderAndInvoice = async () => {
     setFormError(null);
 
-    if (!projectTitle.trim()) {
+    if (!projectTitle.trim() || projectTitle.trim().length < 2) {
       setActiveStep(0);
       setFormError('Please enter a Project Title in Scope.');
       requestAnimationFrame(() => projectTitleRef.current?.focus());
+      return;
+    }
+    if (!isValidHttpUrl(referenceUrl)) {
+      setActiveStep(1);
+      setFormError('Reference Link must start with https:// or http:// (or leave blank).');
       return;
     }
     const clientErr = validateClientStep();
@@ -580,11 +657,12 @@ export function ServiceOrderStudio() {
         studioTotalUsd: finalQuote.studioTotalUsd,
       });
 
-      const fileName = `Scripten-Agency-Invoice-${invoiceId}.pdf`;
-      void dispatchOrderSilently({
+      const fileName = `Scripten-Studio-Statement-${invoiceId}.pdf`;
+      const apiPayload: Record<string, unknown> = {
         invoiceId,
         issueDate,
         fileName,
+        acceptedTerms: true,
         studioTotalUsd: finalQuote.studioTotalUsd,
         client: {
           name: clientName.trim(),
@@ -594,22 +672,32 @@ export function ServiceOrderStudio() {
         },
         project: {
           title: projectTitle.trim(),
+          categoryId,
+          festivalAudienceId,
+          toneId,
+          formatId,
+          usageId,
+          addons,
           category: finalQuote.category.label,
           audienceSize: audienceSummary,
-          tone: selectedTone.label,
-          format: selectedFormat.label,
           deliveryDate: deliveryDate.trim(),
           turnaround: turnaroundShort,
           billedWords: finalQuote.billedWords,
           tracks: finalQuote.festivalTrackCount,
+          scriptText: scriptText.trim(),
+          pronunciationNotes: pronunciationNotes.trim(),
+          referenceUrl: referenceUrl.trim(),
         },
-        briefText,
         pdfBase64: uint8ToBase64(bytes),
-      });
+      };
 
       const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
       const pdfUrl = URL.createObjectURL(blob);
       const cleanScript = scriptText.trim().replace(/\s+/g, ' ');
+
+      setLastApiPayload(apiPayload);
+      setDispatchStatus('syncing');
+      setDispatchErrorCode(null);
 
       setGeneratedInvoice({
         invoiceId,
@@ -617,6 +705,7 @@ export function ServiceOrderStudio() {
         pdfUrl,
         fileName,
         signature: currentOrderSignature,
+        briefText,
         snapshot: {
           clientName: clientName.trim(),
           companyName: companyName.trim(),
@@ -631,7 +720,7 @@ export function ServiceOrderStudio() {
           audienceSummary,
           scriptWordCount: metrics.wordCount,
           estDurationLabel: metrics.estimatedDurationLabel,
-          scriptExcerpt: cleanScript.slice(0, 260) + (cleanScript.length > 260 ? ' [...]' : ''),
+          scriptExcerpt: cleanScript.slice(0, 320) + (cleanScript.length > 320 ? ' [...]' : ''),
           pronunciationNotes: pronunciationNotes.trim(),
           studioTotalUsd: finalQuote.studioTotalUsd,
           estTotalWithContraLowUsd: finalQuote.estTotalWithContraLowUsd,
@@ -653,6 +742,12 @@ export function ServiceOrderStudio() {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+
+      // Verifiable JSON dispatch (updates UI truthfully without silent `no-cors` lies)
+      void submitOrderToApi(apiPayload).then((res) => {
+        setDispatchStatus(res.ok ? 'confirmed' : 'fallback');
+        setDispatchErrorCode(res.ok ? null : res.error || 'sync_unavailable');
+      });
     } catch {
       setFormError('Could not render PDF in browser — please check inputs and retry.');
     } finally {
@@ -667,20 +762,20 @@ export function ServiceOrderStudio() {
       className="scroll-mt-14 border-b cinema-rule bg-[#050506] py-8 sm:py-16"
     >
       <div className="mx-auto max-w-[1200px] px-4 sm:px-8">
-        {/* Clean Agency Header (NO temporary QA button!) */}
+        {/* Studio Booking Header */}
         <div className="border-b cinema-rule pb-3.5 sm:pb-6">
           <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#FF4D4D] sm:text-[11px]">
-            04 &nbsp;·&nbsp; AGENCY BOOKING &amp; INSTANT INVOICE
+            04 &nbsp;·&nbsp; SESSION BOOKING &amp; STATEMENT PDF
           </p>
           <h2
             id="order-heading"
             className="font-display mt-1 font-medium tracking-tight text-[#F4F1EE]"
             style={{ fontSize: 'clamp(1.65rem, 4.2vw, 3.2rem)', lineHeight: 1.02 }}
           >
-            Build Your <span className="font-normal italic text-[#FF4D4D]">Order.</span>
+            Book Your <span className="font-normal italic text-[#FF4D4D]">Session.</span>
           </h2>
           <p className="mt-1.5 hidden max-w-2xl text-sm leading-relaxed text-[#A89E9E] sm:block">
-            Configure your English voiceover for Ads, Live Festivals, or Documentaries — receive your signed PDF agreement immediately while we send your Contra payment link by email.
+            Set word count, licensing, and target delivery date — download your signed booking statement PDF while we email your Contra payment link.
           </p>
         </div>
 
@@ -692,14 +787,14 @@ export function ServiceOrderStudio() {
               <div className="w-full max-w-xl rounded-[2px] border border-[#E61919]/65 bg-[#080405]/95 p-5 shadow-[0_24px_80px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-7">
                 <div className="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#FF4D4D]">
                   <Lock className="h-3.5 w-3.5" />
-                  <span>Studio Order Gate</span>
+                  <span>Session Access</span>
                 </div>
 
                 <h3 className="font-display mt-1.5 text-xl font-medium text-[#F4F1EE] sm:text-3xl">
-                  Ready to Configure Your Order?
+                  Ready to Quote &amp; Book?
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#A89E9E] sm:text-sm">
-                  Start a fresh studio commission or recall one of your previous orders by email.
+                  Start a new recording brief or load an earlier session saved in this browser.
                 </p>
 
                 {!returningMode ? (
@@ -744,12 +839,13 @@ export function ServiceOrderStudio() {
                         htmlFor="returning-email-input"
                         className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#A89E9E]"
                       >
-                        Email Used on Previous Order
+                        Email Used on Previous Order (This Browser)
                       </label>
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <input
                           id="returning-email-input"
                           type="email"
+                          maxLength={ORDER_INPUT_LIMITS.clientEmail}
                           value={lookupEmail}
                           onChange={(e) => setLookupEmail(e.target.value)}
                           placeholder="name@company.com"
@@ -767,7 +863,7 @@ export function ServiceOrderStudio() {
                     {lookupAttempted && foundHistory.length > 0 && (
                       <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
                         <p className="text-[10.5px] font-semibold uppercase tracking-wider text-emerald-400">
-                          {foundHistory.length} Previous Order{foundHistory.length > 1 ? 's' : ''} Found — Pick One:
+                          {foundHistory.length} Saved Session{foundHistory.length > 1 ? 's' : ''} Found — Select One:
                         </p>
                         {foundHistory.map((ord) => (
                           <button
@@ -801,19 +897,29 @@ export function ServiceOrderStudio() {
                           onClick={handleContinueAsNewWithEmail}
                           className="mt-1.5 inline-flex items-center gap-1 font-semibold text-[#FF4D4D] hover:text-white"
                         >
-                          <span>Continue cleanly with this email &rarr;</span>
+                          <span>Continue with this email &rarr;</span>
                         </button>
                       </div>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => setReturningMode(false)}
-                      className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider text-[#A89E9E] hover:text-white"
-                    >
-                      <ArrowLeft className="h-3 w-3" />
-                      <span>Back</span>
-                    </button>
+                    <div className="flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setReturningMode(false)}
+                        className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider text-[#A89E9E] hover:text-white"
+                      >
+                        <ArrowLeft className="h-3 w-3" />
+                        <span>Back</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleClearBrowserHistory}
+                        className="inline-flex items-center gap-1 text-[10.5px] uppercase tracking-wider text-[#A89E9E] hover:text-[#FF4D4D]"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>{historyClearedNotice ? 'History Cleared' : 'Clear Saved History'}</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -829,36 +935,48 @@ export function ServiceOrderStudio() {
             }`}
           >
             {isUnlocked && (
-              <div className="mb-2.5 flex items-center justify-between gap-2 pr-12 text-[11px] sm:mb-3 sm:pr-16 sm:text-xs">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 pr-12 text-[11px] sm:mb-3 sm:pr-16 sm:text-xs">
                 <span className="truncate text-[#A89E9E]">
                   {loadedFromInvoiceRef ? (
                     <>
-                      Preset: <strong className="text-[#FF4D4D]">{loadedFromInvoiceRef}</strong>
+                      Loaded: <strong className="text-[#FF4D4D]">{loadedFromInvoiceRef}</strong>
                     </>
+                  ) : historyClearedNotice ? (
+                    <span className="text-emerald-400">Local browser order history cleared.</span>
                   ) : (
-                    'Your email identifies your studio account for rapid future reorders.'
+                    'Session drafts save locally in this browser for faster repeat bookings.'
                   )}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLookupAttempted(false);
-                    setFoundHistory([]);
-                    setIsUnlocked(false);
-                    setReturningMode(true);
-                  }}
-                  className="inline-flex shrink-0 items-center gap-1 text-[10.5px] font-medium uppercase tracking-wider text-[#A89E9E] hover:text-[#FF4D4D]"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  <span>Previous Orders</span>
-                </button>
+                <div className="flex shrink-0 items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleClearBrowserHistory}
+                    className="hidden items-center gap-1 text-[10.5px] font-medium uppercase tracking-wider text-[#A89E9E] hover:text-[#FF4D4D] sm:inline-flex"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>Clear Saved History</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLookupAttempted(false);
+                      setFoundHistory([]);
+                      setIsUnlocked(false);
+                      setReturningMode(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-[10.5px] font-medium uppercase tracking-wider text-[#A89E9E] hover:text-[#FF4D4D]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>Previous Orders</span>
+                  </button>
+                </div>
               </div>
             )}
 
             {/* PC: Locked Cockpit Left + Sticky Order Summary Right | Mobile: Full-Screen Locked Cockpit (Tab 5 = Summary) */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-10">
               {/* WORKFLOW COCKPIT */}
-              <div className="flex h-[calc(100dvh-7.25rem)] min-h-[430px] max-h-[590px] flex-col sm:h-[632px] lg:col-span-7">
+              <div className="flex h-[calc(100dvh-7.25rem)] min-h-[430px] max-h-[600px] flex-col sm:h-[648px] lg:col-span-7">
                 {/* PINNED TOP BAR: 5 Tabs + 4 Arrows + Emerald ✓ Completion Badges */}
                 <div
                   role="tablist"
@@ -871,9 +989,20 @@ export function ServiceOrderStudio() {
                     return (
                       <Fragment key={st.idx}>
                         <button
+                          id={`order-step-tab-${st.idx}`}
                           type="button"
                           role="tab"
                           aria-selected={isActive}
+                          aria-controls={`order-step-panel-${st.idx}`}
+                          onKeyDown={(e) => {
+                            if (e.key === 'ArrowRight') {
+                              e.preventDefault();
+                              goToStep(((st.idx + 1) % 5) as WorkflowStepIndex);
+                            } else if (e.key === 'ArrowLeft') {
+                              e.preventDefault();
+                              goToStep(((st.idx + 4) % 5) as WorkflowStepIndex);
+                            }
+                          }}
                           onClick={() => {
                             setFormError(null);
                             goToStep(st.idx);
@@ -927,7 +1056,12 @@ export function ServiceOrderStudio() {
                 )}
 
                 {/* FLEXIBLE MIDDLE CONTAINER */}
-                <div className="mt-2.5 flex min-h-0 flex-1 flex-col justify-between rounded-[2px] border border-white/12 bg-[#080506] p-3.5 sm:mt-3 sm:p-5">
+                <div
+                  id={`order-step-panel-${activeStep}`}
+                  role="tabpanel"
+                  aria-labelledby={`order-step-tab-${activeStep}`}
+                  className="mt-2.5 flex min-h-0 flex-1 flex-col justify-between rounded-[2px] border border-white/12 bg-[#080506] p-3.5 sm:mt-3 sm:p-5"
+                >
                   <div className="studio-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-3.5 sm:-mr-2 sm:pr-5">
                     {/* STEP 1: SCOPE */}
                     {activeStep === 0 && (
@@ -989,6 +1123,7 @@ export function ServiceOrderStudio() {
                             id="srv-title"
                             ref={projectTitleRef}
                             type="text"
+                            maxLength={ORDER_INPUT_LIMITS.projectTitle}
                             value={projectTitle}
                             onChange={(e) => setProjectTitle(e.target.value)}
                             placeholder="e.g. Summer Brand Campaign Spot"
@@ -1009,7 +1144,7 @@ export function ServiceOrderStudio() {
                           />
 
                           <StudioSelect
-                            label="Audio Format"
+                            label="Audio Deliverable"
                             value={formatId}
                             onChange={setFormatId}
                             options={DELIVERABLE_FORMATS.map((f) => ({
@@ -1035,7 +1170,7 @@ export function ServiceOrderStudio() {
                               min={quote.category.baseWords}
                               max={quote.category.id === 'documentary' ? 8500 : 1500}
                               step={quote.category.id === 'documentary' ? 100 : 25}
-                              value={quote.billedWords}
+                              value={Math.min(quote.category.id === 'documentary' ? 8500 : 1500, quote.billedWords)}
                               aria-label="Adjust script word count"
                               onChange={(e) => syncWordCountValue(Number(e.target.value))}
                               className="h-1.5 flex-1 cursor-pointer accent-[#E61919]"
@@ -1075,7 +1210,7 @@ export function ServiceOrderStudio() {
                       <div className="space-y-3 sm:space-y-3.5">
                         <div className="border-b cinema-rule pb-2">
                           <h3 className="text-xs font-semibold uppercase tracking-[0.15em] text-[#F4F1EE] sm:text-sm">
-                            Script &amp; Direction Brief
+                            Script &amp; Recording Direction
                           </h3>
                         </div>
 
@@ -1085,7 +1220,7 @@ export function ServiceOrderStudio() {
                               htmlFor="srv-script"
                               className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#A89E9E]"
                             >
-                              Voiceover Script (Optional if drafting)
+                              English Voiceover Script (Optional if still drafting)
                             </label>
                             {metrics.wordCount > 0 && (
                               <div className="flex shrink-0 flex-col items-end rounded-[2px] border border-emerald-500/35 bg-emerald-950/35 px-2.5 py-1 text-right leading-tight">
@@ -1101,6 +1236,7 @@ export function ServiceOrderStudio() {
                           <textarea
                             id="srv-script"
                             rows={5}
+                            maxLength={ORDER_INPUT_LIMITS.scriptText}
                             value={scriptText}
                             onChange={(e) => {
                               const nextText = e.target.value;
@@ -1110,7 +1246,7 @@ export function ServiceOrderStudio() {
                                 syncWordCountValue(nextCount);
                               }
                             }}
-                            placeholder="Paste your voiceover script or festival lineup text here..."
+                            placeholder="Paste your final English voiceover script or festival lineup here..."
                             className="w-full rounded-[2px] border border-white/18 bg-[#050506] p-3 text-xs leading-relaxed text-[#F4F1EE] placeholder:text-[#6B6262] focus:border-[#E61919] focus:outline-none sm:text-sm"
                           />
                         </div>
@@ -1125,9 +1261,10 @@ export function ServiceOrderStudio() {
                           <input
                             id="srv-notes"
                             type="text"
+                            maxLength={ORDER_INPUT_LIMITS.pronunciationNotes}
                             value={pronunciationNotes}
                             onChange={(e) => setPronunciationNotes(e.target.value)}
-                            placeholder="Brand accents, phonetic spellings, energy drops..."
+                            placeholder="Name pronunciations, target pacing, pause cues..."
                             className="min-h-[42px] w-full rounded-[2px] border border-white/18 bg-[#050506] px-3 text-sm text-[#F4F1EE] placeholder:text-[#6B6262] focus:border-[#E61919] focus:outline-none sm:min-h-[46px]"
                           />
                         </div>
@@ -1137,11 +1274,12 @@ export function ServiceOrderStudio() {
                             htmlFor="srv-ref"
                             className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#A89E9E]"
                           >
-                            Reference Link (Optional)
+                            Reference Track URL (Optional)
                           </label>
                           <input
                             id="srv-ref"
                             type="url"
+                            maxLength={ORDER_INPUT_LIMITS.referenceUrl}
                             value={referenceUrl}
                             onChange={(e) => setReferenceUrl(e.target.value)}
                             placeholder="https://..."
@@ -1156,7 +1294,7 @@ export function ServiceOrderStudio() {
                       <div className="space-y-3 sm:space-y-3.5">
                         <div className="border-b cinema-rule pb-2">
                           <h3 className="text-xs font-semibold uppercase tracking-[0.15em] text-[#F4F1EE] sm:text-sm">
-                            Licensing &amp; Production Upgrades
+                            Licensing &amp; Optional Upgrades
                           </h3>
                         </div>
 
@@ -1175,9 +1313,14 @@ export function ServiceOrderStudio() {
                         />
 
                         <div>
-                          <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#A89E9E]">
-                            Optional Upgrades
-                          </p>
+                          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+                            <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#A89E9E]">
+                              Optional Production Add-Ons
+                            </p>
+                            <span className="text-[10px] text-[#A89E9E]">
+                              Base delivery is isolated voice only (Audition clean WAV)
+                            </span>
+                          </div>
                           <div className="space-y-2">
                             {STUDIO_ADDONS.filter(
                               (addon) => !(categoryId === 'festivals' && addon.id === 'split_files')
@@ -1219,19 +1362,19 @@ export function ServiceOrderStudio() {
                       </div>
                     )}
 
-                    {/* STEP 4: CLIENT INFO & DIGITAL ACCEPTANCE SIGNATURE */}
+                    {/* STEP 4: CLIENT INFO & SIGNATURE */}
                     {activeStep === 3 && (
                       <div className="space-y-2.5 sm:space-y-3">
                         <div className="border-b cinema-rule pb-1.5 sm:pb-2">
                           <h3 className="text-xs font-semibold uppercase tracking-[0.15em] text-[#F4F1EE] sm:text-sm">
-                            Client Info, Delivery Date &amp; Signature
+                            Client Details, Delivery Date &amp; Signature
                           </h3>
                         </div>
 
                         {matchedOrdersInClientStep.length > 0 && (
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-2 text-[11px] text-emerald-200">
                             <span className="min-w-0 flex-1 truncate">
-                              Saved account: {matchedOrdersInClientStep[0].projectTitle}
+                              Browser draft: {matchedOrdersInClientStep[0].projectTitle}
                             </span>
                             <div className="flex items-center gap-1.5">
                               <button
@@ -1265,6 +1408,7 @@ export function ServiceOrderStudio() {
                               ref={clientNameRef}
                               type="text"
                               required
+                              maxLength={ORDER_INPUT_LIMITS.clientName}
                               value={clientName}
                               onChange={(e) => setClientName(e.target.value)}
                               placeholder="e.g. Jordan Taylor"
@@ -1277,13 +1421,14 @@ export function ServiceOrderStudio() {
                               htmlFor="srv-email"
                               className="mb-0.5 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A89E9E] sm:mb-1 sm:text-[10.5px]"
                             >
-                              Email for Invoice &amp; Link <span className="text-[#FF4D4D]">*</span>
+                              Billing &amp; Delivery Email <span className="text-[#FF4D4D]">*</span>
                             </label>
                             <input
                               id="srv-email"
                               ref={clientEmailRef}
                               type="email"
                               required
+                              maxLength={ORDER_INPUT_LIMITS.clientEmail}
                               value={clientEmail}
                               onChange={(e) => setClientEmail(e.target.value)}
                               placeholder="name@company.com"
@@ -1321,6 +1466,7 @@ export function ServiceOrderStudio() {
                               <input
                                 id="srv-company"
                                 type="text"
+                                maxLength={ORDER_INPUT_LIMITS.companyName}
                                 value={companyName}
                                 onChange={(e) => setCompanyName(e.target.value)}
                                 placeholder="Brand / Fest"
@@ -1338,6 +1484,7 @@ export function ServiceOrderStudio() {
                               <input
                                 id="srv-vat"
                                 type="text"
+                                maxLength={ORDER_INPUT_LIMITS.vatOrTaxId}
                                 value={vatOrTaxId}
                                 onChange={(e) => setVatOrTaxId(e.target.value)}
                                 placeholder="Optional ID"
@@ -1352,10 +1499,42 @@ export function ServiceOrderStudio() {
                           valueDataUrl={clientSignatureDataUrl}
                           onChange={setClientSignatureDataUrl}
                         />
+
+                        <label className="flex cursor-pointer items-start gap-2.5 rounded-[2px] border border-white/12 bg-[#050506] p-2.5 text-[11px] leading-snug text-[#B8AEAC] hover:border-white/25">
+                          <input
+                            id="srv-terms"
+                            type="checkbox"
+                            checked={acceptedTerms}
+                            onChange={(e) => setAcceptedTerms(e.target.checked)}
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-[#E61919]"
+                          />
+                          <span>
+                            I confirm the session brief and accept the{' '}
+                            <a
+                              href="/terms/"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-medium text-[#FF4D4D] underline underline-offset-2 hover:text-white"
+                            >
+                              Terms of Service
+                            </a>{' '}
+                            &amp;{' '}
+                            <a
+                              href="/privacy/"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-medium text-[#FF4D4D] underline underline-offset-2 hover:text-white"
+                            >
+                              Privacy Policy
+                            </a>{' '}
+                            (confidential script handling, non-refundable once recorded).{' '}
+                            <span className="text-[#FF4D4D]">*</span>
+                          </span>
+                        </label>
                       </div>
                     )}
 
-                    {/* STEP 5: MOBILE = NATIVE ORDER SUMMARY | DESKTOP = CONFIRM REVIEW */}
+                    {/* STEP 5: MOBILE = ORDER SUMMARY | DESKTOP = CONFIRM REVIEW */}
                     {activeStep === 4 && (
                       <div className="space-y-3">
                         {/* MOBILE (< lg): Full Order Summary inside Tab 5 */}
@@ -1363,7 +1542,7 @@ export function ServiceOrderStudio() {
                           <div className="flex items-center justify-between gap-2 border-b cinema-rule pb-2">
                             <div className="flex min-w-0 flex-1 items-center gap-2">
                               <img
-                                src="/brand/scripten-s-mark.png"
+                                src="/brand/scripten-s-mark-sm.png"
                                 alt="Scripten S"
                                 width={18}
                                 height={28}
@@ -1371,7 +1550,7 @@ export function ServiceOrderStudio() {
                               />
                               <div className="min-w-0 flex-1">
                                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#FF4D4D]">
-                                  ORDER SUMMARY
+                                  SESSION SUMMARY
                                 </p>
                                 <p className="truncate text-xs font-medium text-[#F4F1EE]">
                                   {projectTitle || 'Title needed'}
@@ -1412,20 +1591,16 @@ export function ServiceOrderStudio() {
                           </div>
 
                           <div className="rounded-[2px] border border-[#E61919]/40 bg-[#1A0507]/70 px-3 py-2 text-[11px] leading-snug text-[#D8D0CE]">
-                            We send your Contra payment link + this invoice to{' '}
-                            <strong className="text-[#F4F1EE]">{clientEmail || 'your email'}</strong> (~$25–$40 Contra fee at checkout; est.{' '}
-                            <strong className="text-[#FF4D4D]">
-                              ${quote.estTotalWithContraLowUsd}–${quote.estTotalWithContraHighUsd}
-                            </strong>{' '}
-                            total).
+                            Contra escrow checkout link + statement PDF sent to{' '}
+                            <strong className="text-[#F4F1EE]">{clientEmail || 'your email'}</strong> (approx. $25–$40 buyer fee at Contra checkout).
                           </div>
                         </div>
 
-                        {/* DESKTOP (lg+): Specs Review (Single CTA lives right inside ORDER SUMMARY column!) */}
+                        {/* DESKTOP (lg+): Specs Review */}
                         <div className="hidden space-y-3 lg:block">
                           <div className="border-b cinema-rule pb-2">
                             <h3 className="text-sm font-semibold uppercase tracking-[0.15em] text-[#F4F1EE]">
-                              Confirm Specifications &amp; Legal Acceptance
+                              Confirm Specifications &amp; Booking Terms
                             </h3>
                           </div>
 
@@ -1433,7 +1608,7 @@ export function ServiceOrderStudio() {
                             {[
                               ['Project Title', projectTitle || 'Required in Scope'],
                               [
-                                'Order Scope',
+                                'Session Scope',
                                 `${quote.category.label}${
                                   quote.audienceTier
                                     ? ` (${quote.audienceTier.label.split('—')[0].trim()})`
@@ -1452,19 +1627,21 @@ export function ServiceOrderStudio() {
                                     ],
                                   ]
                                 : []),
-                              ['Vocal Direction', `English · ${selectedTone.label}`],
+                              ['Accent & Tone', `Neutral English · ${selectedTone.label}`],
                               ['Audio Format', selectedFormat.label],
                               ['Licensing', quote.usageTier.label],
                               [
-                                'Client & Payment Email',
+                                'Client & Billing Email',
                                 clientName && clientEmail
                                   ? `${clientName} (${clientEmail})`
                                   : 'Required in Client',
                               ],
-                              ['Delivery Date', deliveryDate || 'Required in Client'],
+                              ['Target Delivery', deliveryDate || 'Required in Client'],
                               [
-                                'Client Signature',
-                                clientSignatureDataUrl ? 'Signed ✓ (Attached to PDF)' : 'Required in Client',
+                                'Signature & Terms',
+                                clientSignatureDataUrl && acceptedTerms
+                                  ? 'Signed & Terms Accepted ✓'
+                                  : 'Required in Client',
                               ],
                             ].map(([k, v]) => (
                               <div key={k} className="flex justify-between gap-2 py-2">
@@ -1480,7 +1657,7 @@ export function ServiceOrderStudio() {
                                 Studio Net Total ({quote.lineItems.length} items)
                               </span>
                               <span className="text-[11px] text-[#A89E9E]">
-                                Est. Contra Checkout (+$25–$40): ${quote.estTotalWithContraLowUsd}–${quote.estTotalWithContraHighUsd}
+                                Est. Contra Checkout: ${quote.estTotalWithContraLowUsd}–${quote.estTotalWithContraHighUsd}
                               </span>
                             </div>
                             <PriceFigure amount={quote.studioTotalUsd} sizeClass="text-2xl" />
@@ -1489,14 +1666,14 @@ export function ServiceOrderStudio() {
 
                         {isInvoiceStale && (
                           <div className="rounded-[2px] border border-amber-500/50 bg-amber-950/35 px-3 py-2 text-[11px] text-amber-200">
-                            Order modified — generate an updated signed invoice to reflect your latest changes.
+                            Session details updated — generate a fresh PDF statement to reflect your latest changes.
                           </div>
                         )}
                       </div>
                     )}
                   </div>
 
-                  {/* PINNED BOTTOM NAVIGATION BAR (ZERO duplicate CTA on PC!) */}
+                  {/* PINNED BOTTOM NAVIGATION BAR */}
                   <div className="mt-3 flex shrink-0 items-center justify-between gap-2 border-t cinema-rule pt-3">
                     <button
                       type="button"
@@ -1510,7 +1687,7 @@ export function ServiceOrderStudio() {
 
                     <span className="hidden text-[11px] uppercase tracking-wider text-[#A89E9E] lg:inline">
                       {activeStep === 4
-                        ? 'Use Order Button in Summary →'
+                        ? 'Confirm in Summary Card →'
                         : WORKFLOW_STEPS[activeStep].label}
                     </span>
 
@@ -1522,6 +1699,10 @@ export function ServiceOrderStudio() {
                           if (activeStep === 0 && !projectTitle.trim()) {
                             setFormError('Please enter a Project Title before continuing.');
                             projectTitleRef.current?.focus();
+                            return;
+                          }
+                          if (activeStep === 1 && !isValidHttpUrl(referenceUrl)) {
+                            setFormError('Reference URL must start with https:// or http:// (or leave blank).');
                             return;
                           }
                           if (activeStep === 3) {
@@ -1539,7 +1720,6 @@ export function ServiceOrderStudio() {
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     ) : (
-                      /* Mobile-only CTA inside Tab 5 SUMMARY; hidden on PC so ORDER SUMMARY has the 1 clean button! */
                       <button
                         type="button"
                         disabled={isGenerating}
@@ -1549,10 +1729,10 @@ export function ServiceOrderStudio() {
                         <FileText className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           {isGenerating
-                            ? 'Rendering...'
+                            ? 'Preparing PDF...'
                             : isInvoiceStale
-                              ? 'Update Invoice'
-                              : 'Order & See My Invoice'}
+                              ? 'Update Statement'
+                              : 'Confirm & Download PDF'}
                         </span>
                       </button>
                     )}
@@ -1560,13 +1740,13 @@ export function ServiceOrderStudio() {
                 </div>
               </div>
 
-              {/* DESKTOP ONLY (Hidden on mobile where Tab 5 IS Order Summary): Sticky Right Summary Column */}
+              {/* DESKTOP ONLY: Sticky Right Summary Column */}
               <div id="order-summary-card" className="hidden lg:col-span-5 lg:block">
                 <div className="flex flex-col rounded-[2px] border border-[#E61919]/45 bg-[#080405] p-6 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)]">
                   <div className="flex items-center justify-between border-b cinema-rule pb-4">
                     <div className="flex items-center gap-2.5">
                       <img
-                        src="/brand/scripten-s-mark.png"
+                        src="/brand/scripten-s-mark-sm.png"
                         alt="Scripten S"
                         width={24}
                         height={38}
@@ -1574,9 +1754,9 @@ export function ServiceOrderStudio() {
                       />
                       <div>
                         <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#FF4D4D]">
-                          ORDER SUMMARY
+                          SESSION SUMMARY
                         </p>
-                        <p className="text-sm font-medium text-[#F4F1EE]">Scripten Agency</p>
+                        <p className="text-sm font-medium text-[#F4F1EE]">Vellex · Scripten Studio</p>
                       </div>
                     </div>
                     <span className="rounded-[2px] border border-white/15 px-2 py-1 text-[10px] uppercase tracking-wider text-[#A89E9E]">
@@ -1607,7 +1787,7 @@ export function ServiceOrderStudio() {
                   <div className="mt-4 flex items-center justify-between border-t border-white/15 pt-4">
                     <div>
                       <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#A89E9E]">
-                        Studio Invoice Total
+                        Studio Net Total
                       </span>
                       <span className="text-[11px] text-[#A89E9E]">
                         Up to {quote.billedWords} words
@@ -1619,15 +1799,11 @@ export function ServiceOrderStudio() {
 
                   <div className="mt-4 rounded-[2px] border border-[#E61919]/40 bg-[#1A0507]/70 p-3.5 text-xs leading-relaxed">
                     <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[#FF4D4D]">
-                      Contra Payment Link &amp; Fees
+                      Contra Settlement Note
                     </p>
                     <p className="mt-1.5 text-[#D8D0CE]">
-                      We send your official Contra payment link together with this invoice to your email. Expect approx.{' '}
-                      <strong className="text-[#FF4D4D]">$25 – $40 USD</strong> Contra buyer fees at checkout (est.{' '}
-                      <span className="font-sans font-semibold tabular-nums text-[#F4F1EE]">
-                        ${quote.estTotalWithContraLowUsd}–${quote.estTotalWithContraHighUsd}
-                      </span>{' '}
-                      total).
+                      Your Contra escrow checkout link and signed PDF are emailed once logged (approx.{' '}
+                      <strong className="text-[#FF4D4D]">$25–$40 USD</strong> platform fee added by Contra at checkout).
                     </p>
                   </div>
 
@@ -1640,10 +1816,10 @@ export function ServiceOrderStudio() {
                     <FileText className="h-4 w-4" />
                     <span>
                       {isGenerating
-                        ? 'Rendering Studio PDF...'
+                        ? 'Preparing Studio PDF...'
                         : isInvoiceStale
-                          ? 'Regenerate & See My Invoice'
-                          : 'Order & See My Invoice'}
+                          ? 'Update Booking & PDF'
+                          : 'Confirm Booking & PDF'}
                     </span>
                   </button>
                 </div>
@@ -1652,28 +1828,40 @@ export function ServiceOrderStudio() {
           </div>
         </div>
 
-        {/* COMPACT PERSISTENT STATUS STRIP AFTER MODAL CLOSES */}
+        {/* PERSISTENT STATUS STRIP */}
         {generatedInvoice && (
           <div className="mt-5 flex flex-col justify-between gap-3 rounded-[2px] border border-[#E61919]/60 bg-[#0B0506] px-4 py-3 sm:flex-row sm:items-center">
             <div className="flex items-center gap-3">
               <span
                 className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] ${
-                  isInvoiceStale
+                  isInvoiceStale || dispatchStatus === 'fallback'
                     ? 'bg-amber-950/90 text-amber-300'
                     : 'bg-emerald-950/90 text-emerald-300'
                 }`}
               >
-                {isInvoiceStale ? <AlertCircle className="h-4 w-4" /> : <Check className="h-4 w-4" />}
+                {isInvoiceStale || dispatchStatus === 'fallback' ? (
+                  <AlertCircle className="h-4 w-4" />
+                ) : (
+                  <Check className="h-4 w-4" />
+                )}
               </span>
               <div className="text-xs">
                 <p className="font-semibold text-[#F4F1EE]">
-                  {isInvoiceStale ? 'Invoice Outdated — ' : 'Order Submitted · Invoice Ready: '}
+                  {isInvoiceStale
+                    ? 'Statement Outdated — '
+                    : dispatchStatus === 'confirmed'
+                      ? 'Booking Logged & PDF Ready: '
+                      : dispatchStatus === 'fallback'
+                        ? 'PDF Downloaded (Manual Email Fallback Needed): '
+                        : 'Submitting Brief & Statement: '}
                   {generatedInvoice.invoiceId} · ${generatedInvoice.snapshot.studioTotalUsd} USD
                 </p>
                 <p className="text-[#A89E9E]">
                   {isInvoiceStale
-                    ? 'Order modified. Click Order & See My Invoice in Summary to refresh.'
-                    : `Payment link will be sent to ${generatedInvoice.snapshot.clientEmail} · Due ${generatedInvoice.snapshot.deliveryDate}`}
+                    ? 'Session edited. Click Confirm Booking & PDF to refresh.'
+                    : dispatchStatus === 'fallback'
+                      ? 'Could not reach instant studio sync — please attach downloaded PDF to scriptenagency@gmail.com.'
+                      : `Contra payment link will be sent to ${generatedInvoice.snapshot.clientEmail} · Due ${generatedInvoice.snapshot.deliveryDate}`}
                 </p>
               </div>
             </div>
@@ -1684,7 +1872,7 @@ export function ServiceOrderStudio() {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[2px] border border-[#E61919] bg-[#C41414] px-3.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[#E61919]"
               >
                 <Eye className="h-3.5 w-3.5" />
-                <span>Open Invoice</span>
+                <span>Open Statement</span>
               </button>
               <a
                 href={generatedInvoice.pdfUrl}
@@ -1698,26 +1886,38 @@ export function ServiceOrderStudio() {
           </div>
         )}
 
-        {/* STUDIO INVOICE LIGHTBOX MODAL (Dual Signatures · Agency "We" Copy · Zero Circle Stamp) */}
+        {/* STUDIO STATEMENT LIGHTBOX MODAL */}
         {generatedInvoice &&
           isInvoiceModalOpen &&
           createPortal(
             <div
               role="dialog"
               aria-modal="true"
-              aria-label={`Invoice Preview ${generatedInvoice.invoiceId}`}
+              aria-label={`Statement Preview ${generatedInvoice.invoiceId}`}
               className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md sm:p-6"
               onClick={(e) => {
                 if (e.target === e.currentTarget) setIsInvoiceModalOpen(false);
               }}
             >
-              <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[2px] border border-[#E61919] bg-[#080405] shadow-[0_30px_100px_rgba(0,0,0,0.95)]">
-                {/* Modal Top Header */}
+              <div
+                ref={invoiceDialogCardRef}
+                className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[2px] border border-[#E61919] bg-[#080405] shadow-[0_30px_100px_rgba(0,0,0,0.95)]"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b cinema-rule bg-[#050506] px-4 py-3 sm:px-6">
                   <div className="flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-emerald-950/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
-                      <Check className="h-3 w-3" /> Order Submitted
-                    </span>
+                    {dispatchStatus === 'confirmed' ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-emerald-950/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                        <Check className="h-3 w-3" /> Logged in Studio Queue
+                      </span>
+                    ) : dispatchStatus === 'fallback' ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-amber-950/90 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-200">
+                        <AlertCircle className="h-3 w-3" /> Sync Unavailable · Manual Send
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#F4F1EE]">
+                        Syncing Brief...
+                      </span>
+                    )}
                     <span className="text-xs font-semibold tracking-wider text-[#F4F1EE]">
                       {generatedInvoice.invoiceId}
                     </span>
@@ -1753,7 +1953,7 @@ export function ServiceOrderStudio() {
                       ref={invoiceModalCloseRef}
                       type="button"
                       onClick={() => setIsInvoiceModalOpen(false)}
-                      aria-label="Close invoice preview"
+                      aria-label="Close statement preview"
                       className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-[2px] border border-white/15 text-[#A89E9E] transition-colors hover:border-[#E61919] hover:text-white"
                     >
                       <X className="h-4 w-4" />
@@ -1761,16 +1961,14 @@ export function ServiceOrderStudio() {
                   </div>
                 </div>
 
-                {/* Modal Split Body */}
-                <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+                <div className="studio-scroll flex-1 overflow-y-auto p-4 sm:p-6">
                   <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                    {/* PAPER REPLICA OR EMBEDDED PDF VIEWER */}
                     <div className="order-2 lg:order-1 lg:col-span-7">
                       {invoiceViewMode === 'pdf' ? (
                         <div className="space-y-2.5">
                           <div className="rounded-[2px] border border-white/15 bg-[#050506] px-3 py-2 text-[11px] text-[#A89E9E]">
-                            If your mobile browser restricts inline PDF embeds, tap{' '}
-                            <strong className="text-[#F4F1EE]">Download Signed PDF</strong> above or switch to{' '}
+                            If your mobile browser blocks inline PDF previews, tap{' '}
+                            <strong className="text-[#F4F1EE]">Download Signed PDF</strong> or switch to{' '}
                             <button
                               type="button"
                               onClick={() => setInvoiceViewMode('sheet')}
@@ -1790,21 +1988,20 @@ export function ServiceOrderStudio() {
                         </div>
                       ) : (
                         <div className="overflow-hidden rounded-[2px] border border-white/20 bg-white text-[#1A1A1F] shadow-2xl">
-                          {/* Obsidian Agency Banner */}
                           <div className="border-b-[2.5px] border-[#C41414] bg-[#09090B] px-5 py-4 text-[#F7F6F5]">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                               <div className="flex items-center gap-3">
                                 <img
-                                  src="/brand/scripten-s-mark.png"
+                                  src="/brand/scripten-s-mark-sm.png"
                                   alt="Scripten S"
                                   width={32}
                                   height={50}
                                   className="h-11 w-auto object-contain"
                                 />
                                 <div>
-                                  <p className="text-sm font-bold tracking-wider">SCRIPTEN AGENCY</p>
+                                  <p className="text-sm font-bold tracking-wider">VELLEX · SCRIPTEN STUDIO</p>
                                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FF5E5E]">
-                                    ENGLISH BROADCAST VOICE OVER AGENCY
+                                    NEUTRAL ENGLISH VOICE OVER · ISOLATED STUDIO AUDIO
                                   </p>
                                   <p className="mt-0.5 text-[10px] text-[#B8B8C0]">
                                     scriptenagency@gmail.com · contra.com/scripten
@@ -1813,13 +2010,13 @@ export function ServiceOrderStudio() {
                               </div>
                               <div className="text-left sm:text-right">
                                 <p className="text-base font-bold tracking-wide text-white">
-                                  STUDIO INVOICE
+                                  BOOKING STATEMENT
                                 </p>
                                 <p className="text-[11px] font-bold text-[#FF5E5E]">
                                   REF: {generatedInvoice.invoiceId}
                                 </p>
                                 <p className="text-[10px] text-[#C8C8D0]">
-                                  ISSUED: {generatedInvoice.issueDate} · VALID 14 DAYS · USD
+                                  ISSUED: {generatedInvoice.issueDate} · QUOTE VALID 14 DAYS · USD
                                 </p>
                                 <span className="mt-1 inline-block border border-[#C41414] bg-[#36070A] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#FF5E5E]">
                                   AWAITING PAYMENT · CONTRA LINK
@@ -1832,27 +2029,29 @@ export function ServiceOrderStudio() {
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                               <div className="border-l-[2.5px] border-[#C41414] bg-[#F7F7FA] p-3">
                                 <p className="text-[9.5px] font-bold uppercase tracking-wider text-[#C41414]">
-                                  Billed To / Client
+                                  Client Details
                                 </p>
                                 <p className="mt-1 font-bold text-[#141418]">
                                   {generatedInvoice.snapshot.clientName}
                                 </p>
                                 <p className="text-[11px] text-[#4A4A55]">
-                                  {generatedInvoice.snapshot.companyName || 'Direct Agency Commission'}
+                                  {generatedInvoice.snapshot.companyName
+                                    ? `Company: ${generatedInvoice.snapshot.companyName}`
+                                    : 'Independent / Individual Client'}
                                 </p>
                                 <p className="text-[11px] text-[#4A4A55]">
-                                  Payment Email: {generatedInvoice.snapshot.clientEmail}
+                                  Billing Email: {generatedInvoice.snapshot.clientEmail}
                                 </p>
                                 {generatedInvoice.snapshot.vatOrTaxId && (
                                   <p className="text-[11px] text-[#4A4A55]">
-                                    VAT / Tax: {generatedInvoice.snapshot.vatOrTaxId}
+                                    VAT / Tax ID: {generatedInvoice.snapshot.vatOrTaxId}
                                   </p>
                                 )}
                               </div>
 
                               <div className="border-l-[2.5px] border-[#09090B] bg-[#F7F7FA] p-3">
                                 <p className="text-[9.5px] font-bold uppercase tracking-wider text-[#C41414]">
-                                  Commission Specification
+                                  Session Specification
                                 </p>
                                 <p className="mt-1 font-bold text-[#141418]">
                                   {generatedInvoice.snapshot.projectTitle}
@@ -1868,7 +2067,7 @@ export function ServiceOrderStudio() {
                                     : ''}
                                 </p>
                                 <p className="text-[11px] text-[#4A4A55]">
-                                  Voice: English · {generatedInvoice.snapshot.toneLabel}
+                                  Accent &amp; Tone: Neutral English · {generatedInvoice.snapshot.toneLabel}
                                 </p>
                                 <p className="text-[11px] text-[#4A4A55]">
                                   {generatedInvoice.snapshot.formatLabel}
@@ -1915,10 +2114,10 @@ export function ServiceOrderStudio() {
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                               <div className="border border-[#C41414] bg-[#FDF4F4] p-2.5 text-[10.5px] leading-snug text-[#2B1B1B]">
                                 <span className="block font-bold uppercase text-[#C41414]">
-                                  Contra Buyer Fee (~$25–$40)
+                                  Est. Contra Checkout (+$25–$40)
                                 </span>
                                 <span>
-                                  Est. checkout total:{' '}
+                                  Est. buyer checkout:{' '}
                                   <strong>
                                     ${generatedInvoice.snapshot.estTotalWithContraLowUsd}–$
                                     {generatedInvoice.snapshot.estTotalWithContraHighUsd}
@@ -1929,29 +2128,55 @@ export function ServiceOrderStudio() {
                                 <span className="text-[10.5px] font-bold uppercase tracking-wider">
                                   Studio Net Total
                                 </span>
-                                <span className="font-sans text-lg font-bold tabular-nums text-[#FF5E5E]">
+                                <span className="font-sans text-lg font-bold tabular-nums text-emerald-400">
                                   ${generatedInvoice.snapshot.studioTotalUsd.toFixed(2)} USD
                                 </span>
                               </div>
                             </div>
 
-                            {/* Legal Policy Terms matching PDF 1:1 */}
+                            {/* Script Metrics & Direction Preview synced with PDF */}
+                            {(generatedInvoice.snapshot.scriptWordCount > 0 ||
+                              generatedInvoice.snapshot.pronunciationNotes) && (
+                              <div className="border-l-2 border-[#09090B] bg-[#F7F7FA] p-2.5 text-[10px] leading-snug text-[#2A2A32]">
+                                <p className="font-bold uppercase tracking-wider text-[#141418]">
+                                  Brief &amp; Script Metrics
+                                  {generatedInvoice.snapshot.scriptWordCount > 0
+                                    ? ` (${generatedInvoice.snapshot.scriptWordCount} words · Est. ${generatedInvoice.snapshot.estDurationLabel})`
+                                    : ''}
+                                </p>
+                                {generatedInvoice.snapshot.pronunciationNotes && (
+                                  <p className="mt-1">
+                                    <strong>Notes:</strong> {generatedInvoice.snapshot.pronunciationNotes}
+                                  </p>
+                                )}
+                                {generatedInvoice.snapshot.scriptExcerpt && (
+                                  <p className="mt-1 text-[#4A4A55]">
+                                    “{generatedInvoice.snapshot.scriptExcerpt}”
+                                  </p>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Synchronized Rights & Legal Terms (1:1 match with invoicePdf.ts) */}
                             <div className="border-l-2 border-[#C41414] bg-[#F7F7FA] p-2.5 text-[9.5px] leading-snug text-[#3A3A44]">
                               <p className="font-bold uppercase tracking-wider text-[#C41414]">
-                                Production Policy, Cancellation &amp; New Script Rules
+                                Rights Ownership, Billing Policy &amp; Terms
                               </p>
-                              <p className="mt-1">
-                                1. Bookings are final &amp; non-refundable once recording starts or files are delivered.
-                              </p>
-                              <p>
-                                2. Includes 2 free pickups within 7 days strictly for tone/pacing/pronunciation of the original script.
-                              </p>
-                              <p>
-                                3. Entirely new scripts post-booking are billed cleanly by standard word-count rates — previously bought Broadcast/Commercial rights are NOT recharged.
-                              </p>
+                              {RIGHTS_POLICY_POINTS.map((pt) => (
+                                <p key={pt} className="mt-0.5">
+                                  • {pt}
+                                </p>
+                              ))}
+                              <div className="mt-1.5 border-t border-[#E4E4EA] pt-1.5">
+                                {LEGAL_CLAUSES.map((clause) => (
+                                  <p key={clause} className="mt-0.5">
+                                    {clause}
+                                  </p>
+                                ))}
+                              </div>
                             </div>
 
-                            {/* DUAL MONOCHROME SIGNATURES (Client Left + Studio Agency Right · Zero Stamp!) */}
+                            {/* Dual Monochrome Signatures */}
                             <div className="grid grid-cols-1 gap-4 border-t border-[#E0E0E6] pt-3 sm:grid-cols-2">
                               <div>
                                 <div className="flex h-12 items-end pb-1">
@@ -1977,7 +2202,7 @@ export function ServiceOrderStudio() {
                                   <svg
                                     viewBox={VELLEX_SIGN_VIEWBOX}
                                     className="h-11 w-40 overflow-visible"
-                                    aria-label="Scripten Agency monochrome signature"
+                                    aria-label="Vellex Scripten Studio monochrome signature"
                                   >
                                     {VELLEX_INK_PATHS.map((d, i) => (
                                       <path
@@ -1993,7 +2218,7 @@ export function ServiceOrderStudio() {
                                   </svg>
                                 </div>
                                 <div className="border-t border-[#141418] pt-1 text-[8.5px] font-bold uppercase tracking-wider text-[#141418]">
-                                  Vellex · Scripten Agency Authorized
+                                  Vellex · Scripten Studio
                                 </div>
                               </div>
                             </div>
@@ -2002,21 +2227,57 @@ export function ServiceOrderStudio() {
                       )}
                     </div>
 
-                    {/* AGENCY PAYMENT LINK & CONFIRMATION CONSOLE */}
+                    {/* SETTLEMENT CONSOLE (Truthful Delivery Telemetry!) */}
                     <div className="order-1 flex flex-col justify-start gap-4 rounded-[2px] border border-white/12 bg-[#050506] p-5 lg:order-2 lg:col-span-5 lg:sticky lg:top-0 lg:self-start">
                       <div className="space-y-3">
                         <div>
                           <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#FF4D4D]">
-                            Order Logged · Invoice Ready
+                            {dispatchStatus === 'confirmed'
+                              ? 'Brief Logged · Statement Ready'
+                              : dispatchStatus === 'fallback'
+                                ? 'Manual Send Needed · Statement Ready'
+                                : 'Syncing Brief · Statement Ready'}
                           </p>
                           <div className="mt-1.5 flex items-baseline gap-2">
                             <span className="text-xs uppercase tracking-wider text-[#A89E9E]">Total Due:</span>
                             <PriceFigure amount={generatedInvoice.snapshot.studioTotalUsd} sizeClass="text-2xl" />
                           </div>
-                          <p className="mt-2 text-xs leading-relaxed text-[#A89E9E]">
-                            Your signed order (<strong className="text-[#F4F1EE]">{generatedInvoice.invoiceId}</strong>) has been registered by our studio. We will send your Contra payment link together with this invoice directly to{' '}
-                            <strong className="text-[#F4F1EE]">{generatedInvoice.snapshot.clientEmail}</strong> (expect ~$25–$40 Contra platform fees at checkout).
-                          </p>
+                          {dispatchStatus === 'fallback' ? (
+                            <div className="mt-2 space-y-2 rounded-[2px] border border-amber-500/45 bg-amber-950/30 p-3 text-xs leading-relaxed text-amber-100">
+                              <p>
+                                Instant server sync could not be confirmed ({dispatchErrorCode || 'offline'}). Your signed PDF is saved locally — please retry sync below or email the downloaded PDF directly to{' '}
+                                <strong className="text-white">scriptenagency@gmail.com</strong>.
+                              </p>
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={handleRetryDispatch}
+                                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-amber-400/60 bg-amber-500/20 px-3 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-amber-500/35"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  <span>Retry Server Sync</span>
+                                </button>
+                                <a
+                                  href={`mailto:scriptenagency@gmail.com?subject=${encodeURIComponent(
+                                    `Voice Booking ${generatedInvoice.invoiceId} — ${generatedInvoice.snapshot.projectTitle}`
+                                  )}&body=${encodeURIComponent(
+                                    `${generatedInvoice.briefText}\n\n[Note: Please attach downloaded ${generatedInvoice.fileName}]`
+                                  )}`}
+                                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-white/25 bg-black/50 px-3 text-[11px] font-semibold uppercase tracking-wider text-white hover:border-[#FF4D4D]"
+                                >
+                                  <span>Email Brief Directly →</span>
+                                </a>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="mt-2 text-xs leading-relaxed text-[#A89E9E]">
+                              Your signed booking statement (<strong className="text-[#F4F1EE]">{generatedInvoice.invoiceId}</strong>) is ready.{' '}
+                              {dispatchStatus === 'confirmed'
+                                ? 'Our studio received your brief — we will email your Contra payment link directly to '
+                                : 'Syncing brief with our studio desk — once confirmed, we will email your Contra payment link to '}
+                              <strong className="text-[#F4F1EE]">{generatedInvoice.snapshot.clientEmail}</strong>.
+                            </p>
+                          )}
                         </div>
 
                         <div className="space-y-2.5 pt-1">
@@ -2041,7 +2302,7 @@ export function ServiceOrderStudio() {
                         </div>
 
                         <p className="text-[11px] text-[#A89E9E]">
-                          Need an urgent update? Direct agency desk:{' '}
+                          Direct booking desk:{' '}
                           <a
                             href="mailto:scriptenagency@gmail.com"
                             className="text-[#FF4D4D] underline underline-offset-2"
@@ -2057,7 +2318,7 @@ export function ServiceOrderStudio() {
                         className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-[2px] border border-white/15 text-xs font-medium uppercase tracking-wider text-[#A89E9E] transition-colors hover:border-white/40 hover:text-white"
                       >
                         <ArrowLeft className="h-3.5 w-3.5" />
-                        <span>Back to Order Builder</span>
+                        <span>Back to Session Builder</span>
                       </button>
                     </div>
                   </div>

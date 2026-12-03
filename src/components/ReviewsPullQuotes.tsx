@@ -10,10 +10,10 @@ export function ReviewsPullQuotes() {
       <div className="mx-auto max-w-[1200px] px-4 sm:px-8">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#A89E9E]">
-            03 &nbsp;·&nbsp; CLIENT PERSPECTIVES
+            03 &nbsp;·&nbsp; CLIENT FEEDBACK
           </p>
           <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[#FF4D4D]">
-            Top-Rated English Voice Delivery &nbsp;·&nbsp; Worldwide Repeat Clients
+            Repeat Event &amp; Brand Producers &nbsp;·&nbsp; Direct Studio Recordings
           </p>
         </div>
         <h2 id="reviews-heading" className="sr-only">

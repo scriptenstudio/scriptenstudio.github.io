@@ -1,39 +1,39 @@
-# Scripten Agency — Vellex Deep Male English Voice Over
+# Vellex — Scripten Studio (Neutral English Voice Over)
 
-> Deep, commanding male English voice over actor and broadcast studio for TV/digital ads, live festival intros, DJ walkouts, and documentary narration — delivered worldwide in 48kHz / 24-bit WAV with instant transparent quoting and e-signed PDF invoicing.
+> Deep Neutral / Transatlantic English male voiceover for commercials, live festival intros, DJ walkouts, and documentary narration — delivered worldwide in Adobe Audition-cleaned 48kHz / 24-bit WAV + 320kbps MP3.
 
-## Identity & Capabilities
-- **Voice Artist:** Vellex (Male · Deep, resonant baritone broadcast voice)
-- **Agency / Studio:** Scripten Agency
-- **Spoken Recording Language:** English ONLY (serving global clients across Europe, UK, US, UAE & Worldwide)
-- **Audio Quality:** Treated isolation booth · Lossless 48kHz / 24-bit WAV + 320kbps MP3 (dry & mastered stems)
-- **Turnaround:** 24–48h standard delivery (12–24h express option) · 2 free pickup rounds within 7 days on the original script
-- **AI Clause:** All studio recordings are strictly human voice performance and excluded from AI voice cloning or dataset training.
+## Studio Profile
+- **Voice Artist:** Vellex (Male · Deep baritone register, Neutral / Transatlantic International English)
+- **Studio:** Scripten Studio
+- **Recording Language:** English only
+- **Standard Deliverable:** Pure isolated vocal track cleaned and leveled in Adobe Audition (48kHz / 24-bit WAV + 320kbps MP3) — matches site sample reels, with zero baked-in music, SFX, or video sync unless ordered as an optional upgrade. Raw unprocessed booth WAV also available.
+- **Turnaround:** 24–48h standard delivery (12–24h express option) · 2 tone or pacing pickup rounds included within 7 days on the original script.
+- **AI Exclusion:** Strictly human performance — excluded from AI voice cloning, synthetic TTS models, or dataset training.
 
-## Core Services & Transparent Pricing (USD)
-- **Ads & Commercials:** `$100` base (up to 100 words), `+$15` per extra 100-word block.
+## Session Rates (USD)
+- **Ads & Commercials:** `$100` base (up to 100 words), `+$15` per additional 100-word block.
 - **Festivals & Live Events (Audience-Scaled):**
   - Up to 1,000 Guests (Club / Intimate Venue): `$150` base (100 words)
   - 1,000 – 3,000 Guests (Regional Event / Stage): `$320` base (100 words)
   - 3,000 – 7,500 Guests (Major Festival ~5k Crowd): `$520` base (100 words)
   - 7,500 – 20,000+ Guests (Arena / Mega Mainstage): `$790` base (100 words)
-  - Separate DJ / artist / stage WAV track splits: **Included Free (`$0`)**
-- **Documentary & Film Narration:** `$110` base (up to 500 words), `+$45` per extra 500-word block.
+  - Separate DJ / artist stage WAV cuts: **Included Free (`$0`)**
+- **Documentary & Film Narration:** `$110` base (up to 500 words), `+$45` per additional 500-word block.
 
-## Usage Licensing & Upgrades
-- **Personal / Internal Use:** Included (`$0`)
+## Usage Licensing & Optional Add-Ons
+- **Personal / Internal Draft:** Included (`$0`)
 - **Commercial Rights (Web, Organic Social & Live Venue PA):** `+$50`
-- **Full Broadcast Rights (Paid Ads, TV, Radio & Streaming):** `+$120`
+- **Paid Ads & Broadcast Rights (Meta/YouTube Ads, TV & Radio):** `+$120`
 - **12–24h Express Priority Delivery:** `+$100`
-- **Licensed Music Bed + Balanced Vocal Mix:** `+$120`
-- **Full Bespoke Music, Sound Design & Cinema Master:** `+$650`
-- **Timed Audio-to-Video Sync:** `+$45`
-- **Individual Cue-Named Split Files (Ads/Docs only):** `+$25`
+- **Cue-Named Split Audio Files (Ads/Docs):** `+$25`
+- **Optional: Time-Synced Voice to Video:** `+$45`
+- **Optional: Background Music Bed + Vocal Mix:** `+$120`
+- **Optional: Full Music, SFX & Stereo Final Mix:** `+$650`
 
-## Booking & Settlement Workflow
-- Interactive Order Configurator & Instant Signed PDF Invoice: https://scripten.agency/#order
-- Clients fill scope, script, licensing, delivery deadline & draw e-signature directly online.
-- Agency sends the Contra escrow payment link + signed invoice directly to the client's email (buyer checkout platform fee ~$25–$40).
-- Direct Desk: scriptenagency@gmail.com
-- Contra Studio Profile: https://contra.com/scripten
-- Full Detailed Profile for AI Agents: https://scripten.agency/llms-full.txt
+## Booking & Policies
+- Session Configurator & Signed PDF Statement: https://scripten.agency/#order
+- Settlement via Contra escrow checkout link (or direct booking inquiry): https://contra.com/scripten
+- Privacy Policy: https://scripten.agency/privacy/
+- Terms of Service: https://scripten.agency/terms/
+- Direct Booking Email: scriptenagency@gmail.com
+- Detailed Reference: https://scripten.agency/llms-full.txt

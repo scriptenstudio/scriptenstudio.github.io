@@ -24,6 +24,7 @@ interface YTGlobal {
       events?: {
         onReady?: (e: { target: YTPlayerInstance }) => void;
         onStateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
+        onError?: (e: { data: number; target: YTPlayerInstance }) => void;
       };
     },
   ) => YTPlayerInstance;

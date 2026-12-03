@@ -34,8 +34,12 @@ function measureSectionEntry(el: HTMLElement | null): number {
  * Bidirectional scroll choreography + sleek top-aligned Hero-to-Right-Navbar S Dock
  * + far-left Nav Tab swipe + end-of-page collision bounce.
  */
-export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | null>): NavSectionId {
+export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | null>): {
+  activeSection: NavSectionId;
+  brandDissolved: boolean;
+} {
   const [activeSection, setActiveSection] = useState<NavSectionId>('top');
+  const [brandDissolved, setBrandDissolved] = useState(false);
 
   useEffect(() => {
     const motionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -208,9 +212,9 @@ export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | n
       if (motionMq.matches) {
         cur.page = tgt.page;
         cur.hero = 0;
-        cur.dock = clamp01(sy / dockScrollSpan);
-        cur.dissolve = clamp01((cur.dock - 0.35) / 0.55);
-        cur.swipe = clamp01((cur.dock - 0.3) / 0.6);
+        cur.dock = 0;
+        cur.dissolve = 0;
+        cur.swipe = 0;
         cur.refuse = 0;
         cur.work = 0.5;
         cur.workIn = 1;
@@ -219,6 +223,7 @@ export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | n
         cur.reviews = 0.5;
         cur.reviewsIn = 1;
         cur.deal = 1;
+        setBrandDissolved(false);
         applyVars();
         applyEmblemTransform();
         return;
@@ -278,6 +283,8 @@ export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | n
       if (refuseVel < 0.008) refuseVel = 0;
       diff += Math.abs(refuseVel) + Math.abs(cur.refuse);
 
+      const nowDissolved = cur.dissolve >= 0.72;
+      setBrandDissolved((prev) => (prev === nowDissolved ? prev : nowDissolved));
       applyVars();
       applyEmblemTransform();
 
@@ -285,6 +292,8 @@ export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | n
         raf = requestAnimationFrame(tick);
       } else {
         cur.refuse = 0;
+        const settledDissolved = cur.dissolve >= 0.72;
+        setBrandDissolved((prev) => (prev === settledDissolved ? prev : settledDissolved));
         applyVars();
         applyEmblemTransform();
       }
@@ -360,5 +369,5 @@ export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | n
     };
   }, [emblemElRef]);
 
-  return activeSection;
+  return { activeSection, brandDissolved };
 }

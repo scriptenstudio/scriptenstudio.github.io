@@ -1,10 +1,11 @@
-import type {
-  AddonId,
-  DeliverableFormatId,
-  FestivalAudienceId,
-  ServiceCategoryId,
-  UsageRightsId,
-  VocalToneId,
+import {
+  ORDER_INPUT_LIMITS,
+  type AddonId,
+  type DeliverableFormatId,
+  type FestivalAudienceId,
+  type ServiceCategoryId,
+  type UsageRightsId,
+  type VocalToneId,
 } from './serviceBriefEngine';
 
 export interface StoredClientOrder {
@@ -36,13 +37,41 @@ export function normalizeClientEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+function isValidStoredOrder(item: unknown): item is StoredClientOrder {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const o = item as Record<string, unknown>;
+  return (
+    typeof o.invoiceId === 'string' &&
+    typeof o.clientName === 'string' &&
+    typeof o.clientEmail === 'string' &&
+    typeof o.projectTitle === 'string' &&
+    typeof o.wordCount === 'number' &&
+    typeof o.studioTotalUsd === 'number' &&
+    Array.isArray(o.addons)
+  );
+}
+
 function readStore(): Record<string, StoredClientOrder[]> {
   if (typeof window === 'undefined') return {};
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const validated: Record<string, StoredClientOrder[]> = {};
+    for (const [k, list] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!Array.isArray(list)) continue;
+      const validList = list.filter(isValidStoredOrder).map((entry) => ({
+        ...entry,
+        companyName: typeof entry.companyName === 'string' ? entry.companyName : '',
+        vatOrTaxId: typeof entry.vatOrTaxId === 'string' ? entry.vatOrTaxId : '',
+        scriptText: typeof entry.scriptText === 'string' ? entry.scriptText : '',
+        pronunciationNotes: typeof entry.pronunciationNotes === 'string' ? entry.pronunciationNotes : '',
+        referenceUrl: typeof entry.referenceUrl === 'string' ? entry.referenceUrl : '',
+      }));
+      if (validList.length > 0) validated[k] = validList;
+    }
+    return validated;
   } catch {
     return {};
   }
@@ -72,6 +101,24 @@ export function saveOrderToRegistry(order: StoredClientOrder): void {
   const store = readStore();
   const existing = Array.isArray(store[key]) ? store[key] : [];
   const filtered = existing.filter((o) => o.invoiceId !== order.invoiceId);
-  store[key] = [{ ...order, clientEmailNormalized: key }, ...filtered].slice(0, 20);
+  const clamped: StoredClientOrder = {
+    ...order,
+    clientEmailNormalized: key,
+    projectTitle: order.projectTitle.slice(0, ORDER_INPUT_LIMITS.projectTitle),
+    scriptText: order.scriptText.slice(0, ORDER_INPUT_LIMITS.briefScriptEmailMax),
+    pronunciationNotes: order.pronunciationNotes.slice(0, ORDER_INPUT_LIMITS.pronunciationNotes),
+    referenceUrl: order.referenceUrl.slice(0, ORDER_INPUT_LIMITS.referenceUrl),
+  };
+  store[key] = [clamped, ...filtered].slice(0, 15);
   writeStore(store);
+}
+
+/** Clears saved local browser order history for privacy on shared devices. */
+export function clearSavedOrderHistory(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Safe fallback
+  }
 }

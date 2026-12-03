@@ -117,86 +117,89 @@ export function VideoPortfolioGrid({ onSelectReel }: VideoPortfolioGridProps) {
             return (
               <article
                 key={reel.id}
-                className="group flex flex-col will-change-transform"
+                className="group flex flex-col border-b cinema-rule pb-2 will-change-transform sm:pb-3"
                 style={{
                   transform: `translate3d(0, calc((var(--work-p, 0.5) - 0.5) * ${desktopPhase}px), 0)`,
                 }}
               >
-                <button
-                  type="button"
-                  data-reel-id={reel.id}
-                  onClick={(e) => onSelectReel(reel, e.currentTarget)}
-                  aria-label={`Play video: ${reel.title}`}
-                  className="relative aspect-video w-full overflow-hidden rounded-[2px] border cinema-rule bg-[#0A0304] text-left transition-colors duration-300 group-hover:border-[#E61919] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
-                >
-                  <div className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.05]">
-                    <img
-                      src={reel.posterSrc}
-                      alt={`${reel.title} — ${reel.subtitle}`}
-                      width={640}
-                      height={360}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover opacity-88 transition-opacity duration-500 ease-out will-change-transform group-hover:opacity-100"
-                      style={{
-                        transform: 'scale(calc(1.06 - var(--work-in, 1) * 0.04))',
-                      }}
-                    />
-                  </div>
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-[#050506]/85 via-[#240406]/15 to-transparent"
-                  />
-
-                  <span
-                    className={`absolute left-2 top-2 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] sm:left-3 sm:top-3 sm:text-[10px] ${
-                      reel.isLiveYouTube
-                        ? 'bg-[#C41414]/90 text-white'
-                        : 'bg-[#050506]/80 text-[#F4F1EE]'
-                    }`}
-                  >
-                    {reel.durationLabel}
-                  </span>
-
-                  <span className="absolute inset-0 flex items-center justify-center">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E61919] bg-[#050506]/75 text-[#F4F1EE] transition duration-300 group-hover:scale-105 group-hover:bg-[#C41414] group-hover:text-white sm:h-11 sm:w-11">
-                      <Play className="ml-0.5 h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" />
-                    </span>
-                  </span>
-                </button>
-
-                <div className="mt-2 flex items-start justify-between gap-1 border-b cinema-rule pb-2 sm:mt-3 sm:pb-3">
+                <div className="flex flex-1 flex-col">
                   <button
                     type="button"
+                    data-reel-id={reel.id}
                     onClick={(e) => onSelectReel(reel, e.currentTarget)}
-                    className="min-h-[44px] min-w-0 flex-1 py-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
+                    aria-label={`Play reel ${reel.number}: ${reel.title}`}
+                    className="flex w-full flex-col text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
                   >
-                    <div className="flex items-center gap-1.5">
-                      <span className="tabular-nums text-[10px] font-medium text-[#FF4D4D]">
-                        {reel.number}
+                    <div className="relative aspect-video w-full overflow-hidden rounded-[2px] border cinema-rule bg-[#0A0304] transition-colors duration-300 group-hover:border-[#E61919]">
+                      <div className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.05]">
+                        <img
+                          src={reel.posterSrc}
+                          alt={`${reel.title} — ${reel.subtitle}`}
+                          width={640}
+                          height={360}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover opacity-88 transition-opacity duration-500 ease-out will-change-transform group-hover:opacity-100"
+                          style={{
+                            transform: 'scale(calc(1.06 - var(--work-in, 1) * 0.04))',
+                          }}
+                        />
+                      </div>
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-gradient-to-t from-[#050506]/85 via-[#240406]/15 to-transparent"
+                      />
+
+                      <span
+                        className={`absolute left-2 top-2 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] sm:left-3 sm:top-3 sm:text-[10px] ${
+                          reel.isLiveYouTube
+                            ? 'bg-[#C41414]/90 text-white'
+                            : 'bg-[#050506]/80 text-[#F4F1EE]'
+                        }`}
+                      >
+                        {reel.durationLabel}
                       </span>
-                      <span className="truncate text-[9px] uppercase tracking-[0.12em] text-[#A89E9E] sm:text-[10px]">
-                        {reel.tagLabel}
+
+                      <span className="absolute inset-0 flex items-center justify-center">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E61919] bg-[#050506]/75 text-[#F4F1EE] transition duration-300 group-hover:scale-105 group-hover:bg-[#C41414] group-hover:text-white sm:h-11 sm:w-11">
+                          <Play className="ml-0.5 h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" />
+                        </span>
                       </span>
                     </div>
-                    <h3 className="mt-0.5 truncate text-xs font-medium tracking-tight text-[#F4F1EE] transition-colors group-hover:text-[#FF4D4D] sm:text-[15px]">
-                      {reel.title}
-                    </h3>
-                    <p className="hidden truncate text-xs text-[#A89E9E] sm:block">
-                      {reel.subtitle}
-                    </p>
+
+                    <div className="mt-2 flex w-full items-start justify-between gap-2 sm:mt-3">
+                      <div className="min-w-0 flex-1 py-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className="tabular-nums text-[10px] font-medium text-[#FF4D4D]">
+                            {reel.number}
+                          </span>
+                          <span className="truncate text-[9px] uppercase tracking-[0.12em] text-[#A89E9E] sm:text-[10px]">
+                            {reel.tagLabel}
+                          </span>
+                        </div>
+                        <h3 className="mt-0.5 truncate text-xs font-medium tracking-tight text-[#F4F1EE] transition-colors group-hover:text-[#FF4D4D] sm:text-[15px]">
+                          {reel.title}
+                        </h3>
+                        <p className="hidden truncate text-xs text-[#A89E9E] sm:block">
+                          {reel.subtitle}
+                        </p>
+                      </div>
+                    </div>
                   </button>
 
                   {reel.youtubeUrl && (
-                    <a
-                      href={reel.youtubeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Open ${reel.title} on YouTube`}
-                      className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-[#A89E9E] transition-colors hover:text-[#FF4D4D] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
+                    <div className="mt-1 flex justify-end">
+                      <a
+                        href={reel.youtubeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Watch ${reel.title} on YouTube`}
+                        className="inline-flex min-h-[32px] items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-[#A89E9E] transition-colors hover:text-[#FF4D4D] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
+                      >
+                        <span>YouTube</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
                   )}
                 </div>
               </article>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -26,7 +26,7 @@ interface CinemaVideoModalProps {
 
 function buildSmoothGlassWaveField(): string {
   if (typeof document === 'undefined') return '';
-  const size = 512;
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -39,7 +39,6 @@ function buildSmoothGlassWaveField(): string {
     const v = (y / size) * twoPi * 2.5;
     for (let x = 0; x < size; x++) {
       const u = (x / size) * twoPi * 2.5;
-      // High-res incommensurable liquid wave harmonics -> glassy silky smoothness!
       const wx =
         Math.sin(u * 0.85 + 0.55 * Math.sin(v * 0.95)) * 0.55 +
         Math.cos(u * 1.618 - v * 0.73) * 0.30 +
@@ -120,6 +119,9 @@ export function CinemaVideoModal({
   isMutedRef.current = isMuted;
 
   const [exiting, setExiting] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const [scrubPct, setScrubPct] = useState(0);
+  const [waveFieldUri, setWaveFieldUri] = useState('');
   const wasOpenRef = useRef(false);
   const exitTimerRef = useRef<number | null>(null);
   const exitingRef = useRef(false);
@@ -127,12 +129,19 @@ export function CinemaVideoModal({
   const kickFnRef = useRef<() => void>(() => {});
   const lastTimeTextRef = useRef('');
 
-  const waveFieldUri = useMemo(() => buildSmoothGlassWaveField(), []);
   const isOpen = Boolean(reel);
+
+  useEffect(() => {
+    if (!isOpen || waveFieldUri) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setWaveFieldUri(buildSmoothGlassWaveField());
+  }, [isOpen, waveFieldUri]);
 
   useEffect(() => {
     exitingRef.current = false;
     setExiting(false);
+    setMediaError(null);
+    setScrubPct(0);
     setIntroLoop(true);
     setIsPlaying(true);
     setIsMuted(false);
@@ -190,6 +199,9 @@ export function CinemaVideoModal({
   const togglePlayPause = useCallback(() => {
     const active = reelRef.current;
     if (!active) return;
+    if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+      void audioCtxRef.current.resume().catch(() => {});
+    }
     if (active.kind === 'youtube') {
       const p = ytPlayerRef.current;
       if (!p) return;
@@ -315,6 +327,9 @@ export function CinemaVideoModal({
         togglePlayPause();
         return;
       }
+      if (e.target instanceof HTMLElement && e.target.getAttribute('role') === 'slider') {
+        return;
+      }
       if (e.key === 'ArrowRight') {
         const idx = PORTFOLIO_REELS.findIndex((r) => r.id === reel.id);
         if (idx >= 0) onNavigate(PORTFOLIO_REELS[(idx + 1) % PORTFOLIO_REELS.length]);
@@ -410,7 +425,7 @@ export function CinemaVideoModal({
       'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
     iframe.allowFullscreen = true;
-    iframe.src = `https://www.youtube.com/embed/${reel.youtubeId}?autoplay=1&controls=0&modestbranding=1&iv_load_policy=3&start=${startSec}&rel=0&playsinline=1&enablejsapi=1${orig}`;
+    iframe.src = `https://www.youtube-nocookie.com/embed/${reel.youtubeId}?autoplay=1&controls=0&modestbranding=1&iv_load_policy=3&start=${startSec}&rel=0&playsinline=1&enablejsapi=1${orig}`;
     hostEl.appendChild(iframe);
 
     void loadYouTubeIframeApi()
@@ -420,6 +435,7 @@ export function CinemaVideoModal({
           events: {
             onReady: (e) => {
               if (cancelled) return;
+              setMediaError(null);
               ytTimeBaseRef.current = startSec;
               ytSyncAtRef.current = performance.now();
               try {
@@ -433,6 +449,12 @@ export function CinemaVideoModal({
                 // Safe guard
               }
               kickFnRef.current();
+            },
+            onError: () => {
+              if (cancelled) return;
+              ytPlayingRef.current = false;
+              setIsPlaying(false);
+              setMediaError('YouTube stream could not load inside this player.');
             },
             onStateChange: (e) => {
               if (cancelled) return;
@@ -501,6 +523,30 @@ export function CinemaVideoModal({
     const vid = videoRef.current;
     if (!vid) return;
 
+    let cancelled = false;
+
+    const connectAnalyserIfRunning = (ctx: AudioContext) => {
+      if (cancelled || ctx.state !== 'running' || connectedVideoRef.current === vid) return;
+      try {
+        sourceNodeRef.current?.disconnect();
+        analyserRef.current?.disconnect();
+        const src = ctx.createMediaElementSource(vid);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        analyser.smoothingTimeConstant = 0.72;
+        src.connect(analyser);
+        analyser.connect(ctx.destination);
+        sourceNodeRef.current = src;
+        connectedVideoRef.current = vid;
+        analyserRef.current = analyser;
+        const bins = analyser.frequencyBinCount;
+        fftRef.current = new Uint8Array(bins);
+        prevFftRef.current = new Uint8Array(bins);
+      } catch {
+        // Preserve native HTMLVideoElement audio output on restrictive mobile browsers
+      }
+    };
+
     const ensureAnalyser = () => {
       const Ctx =
         window.AudioContext ||
@@ -511,35 +557,20 @@ export function CinemaVideoModal({
         audioCtxRef.current = new Ctx();
       }
       const ctx = audioCtxRef.current;
-      if (ctx.state === 'suspended') {
-        void ctx.resume().catch(() => {});
-      }
-
-      if (connectedVideoRef.current !== vid) {
-        try {
-          sourceNodeRef.current?.disconnect();
-          analyserRef.current?.disconnect();
-          const src = ctx.createMediaElementSource(vid);
-          const analyser = ctx.createAnalyser();
-          analyser.fftSize = 512;
-          analyser.smoothingTimeConstant = 0.72;
-          src.connect(analyser);
-          analyser.connect(ctx.destination);
-          sourceNodeRef.current = src;
-          connectedVideoRef.current = vid;
-          analyserRef.current = analyser;
-          const bins = analyser.frequencyBinCount;
-          fftRef.current = new Uint8Array(bins);
-          prevFftRef.current = new Uint8Array(bins);
-        } catch {
-          // Safe fallback
-        }
+      if (ctx.state === 'running') {
+        connectAnalyserIfRunning(ctx);
+      } else if (ctx.state === 'suspended') {
+        void ctx
+          .resume()
+          .then(() => connectAnalyserIfRunning(ctx))
+          .catch(() => {});
       }
     };
 
     const kick = () => kickFnRef.current();
     const onPlay = () => {
       setIsPlaying(true);
+      setMediaError(null);
       ensureAnalyser();
       kick();
     };
@@ -556,6 +587,7 @@ export function CinemaVideoModal({
     if (!vid.paused) onPlay();
 
     return () => {
+      cancelled = true;
       vid.removeEventListener('play', onPlay);
       vid.removeEventListener('pause', onPause);
       vid.removeEventListener('ended', kick);
@@ -599,10 +631,10 @@ export function CinemaVideoModal({
       const emb = emblemRef?.current ?? null;
       if (!stage) return;
       if (reduced) {
-        stage.style.filter = 'blur(5px)';
+        stage.style.filter = '';
         stage.style.transform = '';
         if (emb) {
-          emb.style.filter = 'blur(5px)';
+          emb.style.filter = '';
           emb.style.opacity = '0.78';
         }
         return;
@@ -744,6 +776,8 @@ export function CinemaVideoModal({
       if (scrubFillRef.current) {
         const pct = total > 0 ? Math.max(0, Math.min(1, cur / total)) : 0;
         scrubFillRef.current.style.transform = `scaleX(${pct.toFixed(4)})`;
+        const rounded = Math.round(pct * 100);
+        setScrubPct((prev) => (prev === rounded ? prev : rounded));
       }
       const txt = `${fmtTime(cur)} / ${fmtTime(total)}`;
       if (timeLabelRef.current && lastTimeTextRef.current !== txt) {
@@ -1097,15 +1131,52 @@ export function CinemaVideoModal({
                 src={reel.videoSrc}
                 poster={reel.posterSrc}
                 onClick={togglePlayPause}
+                onError={() => {
+                  setIsPlaying(false);
+                  setMediaError('Could not play this MP4 reel in your browser.');
+                }}
                 autoPlay
                 loop
                 playsInline
                 className="h-full w-full cursor-pointer object-contain"
               />
             )}
+
+            {mediaError && (
+              <div
+                role="alert"
+                className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[#050506]/90 p-6 text-center"
+              >
+                <p className="text-sm font-medium text-[#F4F1EE]">{mediaError}</p>
+                {reel.youtubeUrl ? (
+                  <a
+                    href={reel.youtubeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-[#E61919] bg-[#C41414] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#E61919]"
+                  >
+                    <span>Watch Directly on YouTube</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaError(null);
+                      videoRef.current?.load();
+                      void videoRef.current?.play().catch(() => {});
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-[2px] border border-[#E61919] bg-[#240406] px-4 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#C41414]"
+                  >
+                    <RotateCw className="h-3.5 w-3.5" />
+                    <span>Retry Playback</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Unified Scripten Brand-Matched Custom Control Bar (Shared by BOTH Local & YouTube!) */}
+          {/* Unified Scripten Brand-Matched Custom Control Bar */}
           <div
             aria-label="Custom video transport controls"
             className="mt-2 flex shrink-0 items-center gap-2 border-t cinema-rule pt-2 sm:mt-2.5 sm:gap-3 sm:pt-2.5"
@@ -1137,6 +1208,16 @@ export function CinemaVideoModal({
               aria-label="Seek video timeline"
               aria-valuemin={0}
               aria-valuemax={100}
+              aria-valuenow={scrubPct}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                e.stopPropagation();
+                const stepRatio = e.key === 'ArrowRight' ? 0.08 : -0.08;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const targetPct = Math.max(0, Math.min(100, scrubPct + stepRatio * 100));
+                handleScrub(rect.left + (targetPct / 100) * rect.width, e.currentTarget);
+              }}
               onClick={(e) => handleScrub(e.clientX, e.currentTarget)}
               onPointerDown={(e) => {
                 const target = e.currentTarget;
@@ -1146,7 +1227,7 @@ export function CinemaVideoModal({
               onPointerMove={(e) => {
                 if (e.buttons & 1) handleScrub(e.clientX, e.currentTarget);
               }}
-              className="group relative flex h-11 min-w-0 flex-1 cursor-pointer items-center"
+              className="group relative flex h-11 min-w-0 flex-1 cursor-pointer items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
             >
               <div className="relative h-[3px] w-full overflow-hidden bg-white/15 transition-all group-hover:h-[5px]">
                 <div

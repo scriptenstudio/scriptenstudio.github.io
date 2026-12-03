@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Eraser, Keyboard, PenLine, X } from 'lucide-react';
+import { trapTabInsideContainer } from '../utils/focusTrap';
 
 interface SignatureCanvasProps {
   signerName: string;
@@ -12,7 +13,7 @@ type SignMode = 'draw' | 'type';
 
 /** Render a typed legal signature cleanly onto a transparent dark-ink PNG data URL */
 function renderTypedSignaturePng(nameText: string): string | null {
-  const clean = nameText.trim();
+  const clean = nameText.trim().slice(0, 48);
   if (!clean) return null;
   const offscreen = document.createElement('canvas');
   offscreen.width = 640;
@@ -22,16 +23,23 @@ function renderTypedSignaturePng(nameText: string): string | null {
 
   ctx.clearRect(0, 0, offscreen.width, offscreen.height);
   ctx.fillStyle = '#141418';
-  ctx.font = 'italic 600 54px "Cormorant Garamond", Georgia, "Times New Roman", serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
-  ctx.fillText(clean.slice(0, 32), offscreen.width / 2, offscreen.height / 2);
+
+  let fontSize = 54;
+  do {
+    ctx.font = `italic 500 ${fontSize}px "Cormorant Garamond", Georgia, "Times New Roman", serif`;
+    if (ctx.measureText(clean).width <= offscreen.width - 48) break;
+    fontSize -= 2;
+  } while (fontSize >= 26);
+
+  ctx.fillText(clean, offscreen.width / 2, offscreen.height / 2, offscreen.width - 40);
   return offscreen.toDataURL('image/png');
 }
 
 /**
  * Compact Client Signature trigger inside Step 4 that opens a centered blurred popup
- * allowing clients to either draw freely by hand/mouse or type their legal name.
+ * allowing clients to either draw freely by hand/mouse or type their name.
  */
 export function SignatureCanvas({
   signerName,
@@ -40,16 +48,19 @@ export function SignatureCanvas({
 }: SignatureCanvasProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [mode, setMode] = useState<SignMode>('draw');
-  const [typedName, setTypedName] = useState(signerName);
+  const [typedName, setTypedName] = useState(signerName.slice(0, 48));
   const [hasDrawnInk, setHasDrawnInk] = useState(false);
 
+  const dialogCardRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const typedInputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawingRef = useRef(false);
 
   useEffect(() => {
     if (signerName.trim() && !typedName.trim()) {
-      setTypedName(signerName);
+      setTypedName(signerName.slice(0, 48));
     }
   }, [signerName, typedName]);
 
@@ -59,41 +70,62 @@ export function SignatureCanvas({
     document.body.style.overflow = 'hidden';
 
     if (!typedName.trim() && signerName.trim()) {
-      setTypedName(signerName);
+      setTypedName(signerName.slice(0, 48));
     }
+
+    const focusTimer = window.setTimeout(() => {
+      if (mode === 'type') {
+        typedInputRef.current?.focus();
+      } else {
+        closeBtnRef.current?.focus();
+      }
+    }, 30);
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setModalOpen(false);
         triggerRef.current?.focus?.({ preventScroll: true });
+      } else {
+        trapTabInsideContainer(e, dialogCardRef.current);
       }
     };
     document.addEventListener('keydown', onKey);
     return () => {
+      window.clearTimeout(focusTimer);
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
     };
-  }, [modalOpen, signerName, typedName]);
+  }, [modalOpen, mode, signerName, typedName]);
 
-  // Repaint existing signature bitmap whenever draw canvas mounts
+  // Repaint existing signature bitmap safely whenever draw canvas mounts
   useEffect(() => {
     if (!modalOpen || mode !== 'draw') return;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
 
+    let cancelled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
     if (valueDataUrl) {
       const img = new Image();
       img.onload = () => {
+        if (cancelled) return;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         setHasDrawnInk(true);
+      };
+      img.onerror = () => {
+        if (!cancelled) setHasDrawnInk(false);
       };
       img.src = valueDataUrl;
     } else {
       setHasDrawnInk(false);
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [modalOpen, mode, valueDataUrl]);
 
   const closeModal = () => {
@@ -175,7 +207,7 @@ export function SignatureCanvas({
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#A89E9E]">
             <PenLine className="h-3 w-3 shrink-0 text-[#FF4D4D]" />
             <span className="sm:hidden">Signature</span>
-            <span className="hidden sm:inline">Client Agreement Signature</span>
+            <span className="hidden sm:inline">Booking Signature</span>
             <span className="text-[#FF4D4D]">*</span>
           </span>
 
@@ -201,7 +233,7 @@ export function SignatureCanvas({
           type="button"
           data-signature-trigger="true"
           onClick={() => setModalOpen(true)}
-          className={`flex min-h-[48px] sm:min-h-[54px] w-full items-center justify-between gap-3 rounded-[2px] border px-2.5 py-1.5 sm:px-3 sm:py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] ${
+          className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-[2px] border px-2.5 py-1.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:min-h-[54px] sm:px-3 sm:py-2 ${
             valueDataUrl
               ? 'border-emerald-500/45 bg-[#F4F1EE]'
               : 'border-dashed border-white/25 bg-[#080506] hover:border-[#E61919]'
@@ -211,17 +243,17 @@ export function SignatureCanvas({
             <>
               <img
                 src={valueDataUrl}
-                alt="Your saved agreement signature"
-                className="h-8 sm:h-10 w-auto max-w-[70%] object-contain"
+                alt="Your saved signature"
+                className="h-8 w-auto max-w-[66%] object-contain sm:h-10"
               />
               <span className="shrink-0 rounded-[2px] bg-[#09090B] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white">
-                Edit Sign
+                Edit Signature
               </span>
             </>
           ) : (
             <>
-              <span className="text-[11px] sm:text-xs font-medium text-[#D8D0CE]">
-                Tap to Sign (Draw by Hand or Type Name)
+              <span className="text-[11px] font-medium text-[#D8D0CE] sm:text-xs">
+                Tap to Sign (Draw or Type Name)
               </span>
               <span className="shrink-0 rounded-[2px] border border-[#E61919] bg-[#240406] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white">
                 Sign Here →
@@ -243,20 +275,24 @@ export function SignatureCanvas({
             }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
           >
-            <div className="w-full max-w-lg overflow-hidden rounded-[2px] border border-[#E61919]/65 bg-[#080405] shadow-[0_24px_80px_rgba(0,0,0,0.95)]">
+            <div
+              ref={dialogCardRef}
+              className="w-full max-w-lg overflow-hidden rounded-[2px] border border-[#E61919]/65 bg-[#080405] shadow-[0_24px_80px_rgba(0,0,0,0.95)]"
+            >
               <div className="flex items-center justify-between border-b cinema-rule bg-[#0B0506] px-4 py-3 sm:px-5">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#FF4D4D]">
-                    Client Acceptance
+                    Booking Confirmation
                   </p>
                   <h4 className="text-sm font-semibold text-[#F4F1EE] sm:text-base">
-                    Sign Invoice &amp; Licensing Agreement
+                    Sign Booking Statement &amp; Terms
                   </h4>
                 </div>
                 <button
+                  ref={closeBtnRef}
                   type="button"
                   onClick={closeModal}
-                  aria-label="Close signature popup"
+                  aria-label="Close signature dialog"
                   className="inline-flex h-9 w-9 items-center justify-center rounded-[2px] border border-white/15 bg-[#050506] text-[#A89E9E] hover:border-[#E61919] hover:text-white"
                 >
                   <X className="h-4 w-4" />
@@ -264,7 +300,6 @@ export function SignatureCanvas({
               </div>
 
               <div className="space-y-4 p-4 sm:p-5">
-                {/* Choice between Hand Drawing OR Typing Legal Name */}
                 <div
                   role="tablist"
                   aria-label="Signature input method"
@@ -303,7 +338,7 @@ export function SignatureCanvas({
                 {mode === 'draw' ? (
                   <div>
                     <div className="mb-1.5 flex items-center justify-between text-xs text-[#A89E9E]">
-                      <span>Sign comfortably using finger, stylus, or mouse</span>
+                      <span>Sign by hand using finger, stylus, or mouse</span>
                       {hasDrawnInk && (
                         <button
                           type="button"
@@ -318,7 +353,7 @@ export function SignatureCanvas({
                     <div className="relative overflow-hidden rounded-[2px] border border-white/25 bg-[#F4F1EE]">
                       {!hasDrawnInk && (
                         <span className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-xs font-medium text-[#7A7A85]">
-                          Draw your signature across this strip
+                          Draw your signature across this area
                         </span>
                       )}
                       <canvas
@@ -342,11 +377,13 @@ export function SignatureCanvas({
                         htmlFor="typed-sig-input"
                         className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#A89E9E]"
                       >
-                        Full Name for Electronic Signature
+                        Full Name for Signature (Max 48 Chars)
                       </label>
                       <input
+                        ref={typedInputRef}
                         id="typed-sig-input"
                         type="text"
+                        maxLength={48}
                         value={typedName}
                         onChange={(e) => setTypedName(e.target.value)}
                         placeholder="e.g. Jordan Taylor"
@@ -354,9 +391,7 @@ export function SignatureCanvas({
                       />
                     </div>
                     <div className="flex h-[112px] flex-col items-center justify-center rounded-[2px] border border-white/25 bg-[#F4F1EE] px-4">
-                      <span
-                        className="font-display max-w-full truncate text-4xl font-semibold italic text-[#141418]"
-                      >
+                      <span className="font-display max-w-full truncate text-3xl font-medium italic text-[#141418] sm:text-4xl">
                         {typedName.trim() || 'Your Signature Preview'}
                       </span>
                       <div className="mt-2 w-4/5 border-t border-black/20" />
@@ -365,7 +400,7 @@ export function SignatureCanvas({
                 )}
 
                 <p className="text-[11px] leading-snug text-[#A89E9E]">
-                  By applying your signature, you confirm project details, delivery date, and agency non-refundable terms on the generated PDF invoice.
+                  By applying your signature, you confirm session scope, target deadline, and studio non-refundable terms on the generated PDF statement.
                 </p>
 
                 <div className="flex items-center justify-end gap-2.5 border-t cinema-rule pt-3">

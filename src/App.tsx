@@ -1,20 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Masthead } from './components/Masthead';
 import { CinemaHero } from './components/CinemaHero';
 import { VideoPortfolioGrid } from './components/VideoPortfolioGrid';
 import { VoicePresence } from './components/VoicePresence';
 import { ReviewsPullQuotes } from './components/ReviewsPullQuotes';
-import { ServiceOrderStudio } from './components/ServiceOrderStudio';
 import { ProjectDealFooter } from './components/ProjectDealFooter';
-import { CinemaVideoModal } from './components/CinemaVideoModal';
 import { FloatingBrandEmblem } from './components/FloatingBrandEmblem';
 import { useScrollDrivers } from './hooks/useScrollDrivers';
 import type { VideoReelItem } from './data/videoReels';
 
+const ServiceOrderStudio = lazy(() =>
+  import('./components/ServiceOrderStudio').then((m) => ({ default: m.ServiceOrderStudio }))
+);
+const CinemaVideoModal = lazy(() =>
+  import('./components/CinemaVideoModal').then((m) => ({ default: m.CinemaVideoModal }))
+);
+
 export function App() {
   const emblemRef = useRef<HTMLDivElement>(null);
   const [activeReel, setActiveReel] = useState<VideoReelItem | null>(null);
-  const activeSection = useScrollDrivers(emblemRef);
+  const { activeSection, brandDissolved } = useScrollDrivers(emblemRef);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const stageWorldRef = useRef<HTMLDivElement>(null);
 
@@ -43,7 +48,6 @@ export function App() {
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#050506] text-[#F4F1EE]">
-      {/* Scrollable site stage blurred & GTA-wave distorted strictly in viewport bounds behind modal */}
       <div
         id="cinema-stage-world"
         ref={stageWorldRef}
@@ -51,29 +55,38 @@ export function App() {
         aria-hidden={Boolean(activeReel) || undefined}
         className="min-h-screen overflow-x-clip will-change-transform"
       >
-        <Masthead activeSection={activeSection} />
+        <Masthead activeSection={activeSection} brandDissolved={brandDissolved} />
 
         <main>
           <CinemaHero onPlayFeatured={handleOpenReel} isModalOpen={Boolean(activeReel)} />
           <VideoPortfolioGrid onSelectReel={handleOpenReel} />
           <VoicePresence />
           <ReviewsPullQuotes />
-          <ServiceOrderStudio />
+          <Suspense
+            fallback={
+              <section id="order" className="min-h-[420px] border-b cinema-rule bg-[#050506]" />
+            }
+          >
+            <ServiceOrderStudio />
+          </Suspense>
         </main>
 
         <ProjectDealFooter />
       </div>
 
-      {/* Simple clean Hero-to-Navbar S Emblem (z-45 strictly behind z-48 modal blur scrim & dialog!) */}
       <FloatingBrandEmblem emblemRef={emblemRef} isModalOpen={Boolean(activeReel)} />
 
-      <CinemaVideoModal
-        reel={activeReel}
-        onClose={handleCloseModal}
-        onNavigate={handleNavigateModal}
-        stageRef={stageWorldRef}
-        emblemRef={emblemRef}
-      />
+      {activeReel && (
+        <Suspense fallback={null}>
+          <CinemaVideoModal
+            reel={activeReel}
+            onClose={handleCloseModal}
+            onNavigate={handleNavigateModal}
+            stageRef={stageWorldRef}
+            emblemRef={emblemRef}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

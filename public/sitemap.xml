@@ -15,26 +15,62 @@
   </url>
   <url>
     <loc>https://scripten.agency/fr/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://scripten.agency/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://scripten.agency/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://scripten.agency/de/" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://scripten.agency/nl/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://scripten.agency/es/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://scripten.agency/" />
     <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://scripten.agency/de/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://scripten.agency/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://scripten.agency/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://scripten.agency/de/" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://scripten.agency/nl/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://scripten.agency/es/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://scripten.agency/" />
     <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://scripten.agency/nl/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://scripten.agency/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://scripten.agency/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://scripten.agency/de/" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://scripten.agency/nl/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://scripten.agency/es/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://scripten.agency/" />
     <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://scripten.agency/es/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://scripten.agency/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://scripten.agency/fr/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://scripten.agency/de/" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://scripten.agency/nl/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://scripten.agency/es/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://scripten.agency/" />
     <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://scripten.agency/privacy/</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://scripten.agency/terms/</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
   </url>
 </urlset>

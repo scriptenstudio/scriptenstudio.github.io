@@ -1,6 +1,12 @@
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import type { OrderSummaryCalculation, ScriptMetrics } from './serviceBriefEngine';
+import {
+  LEGAL_CLAUSES,
+  ORDER_INPUT_LIMITS,
+  RIGHTS_POLICY_POINTS,
+  type OrderSummaryCalculation,
+  type ScriptMetrics,
+} from './serviceBriefEngine';
 import { VELLEX_INK_PATHS } from './vellexSignature';
 
 export interface InvoicePdfPayload {
@@ -71,10 +77,37 @@ const WINANSI_FALLBACK_MAP: Record<string, string> = {
   '\u0131': 'i',
 };
 
-function sanitizePdfText(input: string, unicodeReady: boolean): string {
+const EMOJI_AND_INVISIBLE_RE =
+  /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\uFE0E\uFE0F\u200D]/gu;
+
+function sanitizePdfText(
+  input: string,
+  unicodeReady: boolean,
+  supportedCodePoints?: Set<number> | null
+): string {
   let out = (input || '').replace(/\r\n/g, '\n').replace(/\t/g, '  ');
-  out = out.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '');
-  if (unicodeReady) return out;
+  out = out.replace(EMOJI_AND_INVISIBLE_RE, '');
+
+  if (unicodeReady && supportedCodePoints) {
+    let checked = '';
+    for (const ch of out) {
+      const cp = ch.codePointAt(0) ?? 0;
+      if (ch === '\n' || ch === ' ' || supportedCodePoints.has(cp)) {
+        checked += ch;
+      } else if (WINANSI_FALLBACK_MAP[ch]) {
+        checked += WINANSI_FALLBACK_MAP[ch];
+      } else {
+        const folded = ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+        if (folded && /^[\x20-\x7E]$/.test(folded)) {
+          checked += folded;
+        } else {
+          checked += '?';
+        }
+      }
+    }
+    return checked;
+  }
+
   for (const [k, v] of Object.entries(WINANSI_FALLBACK_MAP)) {
     out = out.split(k).join(v);
   }
@@ -89,14 +122,27 @@ function safeMeasure(font: PDFFont, text: string, size: number): number {
   }
 }
 
+function truncateToWidth(text: string, maxWidth: number, font: PDFFont, size: number): string {
+  if (safeMeasure(font, text, size) <= maxWidth) return text;
+  const ellipsis = '…';
+  let out = '';
+  for (const ch of text) {
+    const candidate = out + ch + ellipsis;
+    if (safeMeasure(font, candidate, size) > maxWidth) break;
+    out += ch;
+  }
+  return out ? `${out}${ellipsis}` : ellipsis;
+}
+
 function wrapText(
   text: string,
   maxWidth: number,
   font: PDFFont,
   size: number,
-  unicodeReady: boolean
+  unicodeReady: boolean,
+  supportedCodePoints?: Set<number> | null
 ): string[] {
-  const safe = sanitizePdfText(text, unicodeReady);
+  const safe = sanitizePdfText(text, unicodeReady, supportedCodePoints);
   const paragraphs = safe.split('\n');
   const lines: string[] = [];
 
@@ -169,28 +215,26 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
 
-  doc.setTitle(`Scripten Agency Invoice - ${payload.invoiceId}`);
-  doc.setAuthor('Scripten Agency');
-  doc.setSubject(sanitizePdfText(payload.projectTitle, false));
-
   const [regBytes, semiBytes, boldBytes, logoBytes] = await Promise.all([
     fetchPublicBytes('/fonts/PlusJakartaSans-Regular.ttf'),
     fetchPublicBytes('/fonts/PlusJakartaSans-SemiBold.ttf'),
     fetchPublicBytes('/fonts/PlusJakartaSans-Bold.ttf'),
-    fetchPublicBytes('/brand/scripten-s-mark.png'),
+    fetchPublicBytes('/brand/scripten-s-mark-sm.png'),
   ]);
 
   let fontReg: PDFFont;
   let fontSemi: PDFFont;
   let fontBold: PDFFont;
   let unicodeReady = false;
+  let supportedCodePoints: Set<number> | null = null;
 
   if (regBytes && semiBytes && boldBytes) {
     try {
-      fontReg = await doc.embedFont(regBytes);
-      fontSemi = await doc.embedFont(semiBytes);
-      fontBold = await doc.embedFont(boldBytes);
+      fontReg = await doc.embedFont(regBytes, { subset: true });
+      fontSemi = await doc.embedFont(semiBytes, { subset: true });
+      fontBold = await doc.embedFont(boldBytes, { subset: true });
       unicodeReady = true;
+      supportedCodePoints = new Set(fontReg.getCharacterSet());
     } catch {
       fontReg = await doc.embedFont(StandardFonts.Helvetica);
       fontSemi = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -202,7 +246,11 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
   }
 
-  const cleanStr = (s: string) => sanitizePdfText(s, unicodeReady);
+  const cleanStr = (s: string) => sanitizePdfText(s, unicodeReady, supportedCodePoints);
+
+  doc.setTitle(cleanStr(`Scripten Studio Booking Statement - ${payload.invoiceId}`));
+  doc.setAuthor('Vellex — Scripten Studio');
+  doc.setSubject(cleanStr(payload.projectTitle.slice(0, ORDER_INPUT_LIMITS.projectTitle)));
 
   const pageSize: [number, number] = [595.28, 841.89]; // A4 Portrait
   const [width, height] = pageSize;
@@ -254,15 +302,15 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     drawTextSafe(targetPage, clean, { x: xRight - w, y: yPos, size, font, color });
   };
 
-  const addContinuationPage = () => {
+  const addContinuationPage = (sectionLabel = 'PRODUCTION BRIEF & TERMS') => {
     page = doc.addPage(pageSize);
     pages.push(page);
     page.drawRectangle({ x: 0, y: height - 42, width, height: 42, color: colObsidian });
     page.drawRectangle({ x: 0, y: height - 44.5, width, height: 2.5, color: colCrimson });
-    drawTextSafe(page, 'SCRIPTEN AGENCY  ·  PRODUCTION BRIEF & TERMS', {
+    drawTextSafe(page, `SCRIPTEN STUDIO  ·  ${sectionLabel}`, {
       x: MARGIN_X,
       y: height - 26,
-      size: 8.6,
+      size: 8.4,
       font: fontBold,
       color: colWhite,
     });
@@ -280,9 +328,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   let y = height;
 
-  // =========================================================================
-  // 1. EDITORIAL OBSIDIAN MASTHEAD BANNER (Strict B2B Agency Header)
-  // =========================================================================
+  // 1. EDITORIAL OBSIDIAN MASTHEAD BANNER
   const bannerH = 88;
   page.drawRectangle({ x: 0, y: height - bannerH, width, height: bannerH, color: colObsidian });
   page.drawRectangle({ x: 0, y: height - bannerH - 2.5, width, height: 2.5, color: colCrimson });
@@ -303,36 +349,36 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     }
   }
 
-  drawTextSafe(page, 'SCRIPTEN AGENCY', {
+  drawTextSafe(page, 'VELLEX · SCRIPTEN STUDIO', {
     x: MARGIN_X + 46,
     y: height - 34,
-    size: 15.5,
+    size: 14.5,
     font: fontBold,
     color: colWhite,
   });
-  drawTextSafe(page, 'ENGLISH BROADCAST VOICE OVER AGENCY', {
+  drawTextSafe(page, 'NEUTRAL ENGLISH VOICE OVER · ISOLATED STUDIO AUDIO', {
     x: MARGIN_X + 46,
     y: height - 48,
-    size: 7.4,
+    size: 7.1,
     font: fontSemi,
     color: colCrimsonBright,
   });
   drawTextSafe(page, 'scriptenagency@gmail.com   ·   contra.com/scripten', {
     x: MARGIN_X + 46,
     y: height - 62,
-    size: 7.6,
+    size: 7.5,
     font: fontReg,
     color: rgb(0.75, 0.75, 0.79),
   });
 
-  drawRightOn(page, 'STUDIO INVOICE', RIGHT_EDGE, height - 34, 16.5, fontBold, colWhite);
+  drawRightOn(page, 'BOOKING STATEMENT', RIGHT_EDGE, height - 34, 15.2, fontBold, colWhite);
   drawRightOn(page, `REF: ${payload.invoiceId}`, RIGHT_EDGE, height - 48, 8.2, fontBold, colCrimsonBright);
   drawRightOn(
     page,
-    `ISSUED: ${payload.issueDate}  ·  VALID 14 DAYS  ·  USD`,
+    `ISSUED: ${payload.issueDate}  ·  QUOTE VALID 14 DAYS  ·  USD`,
     RIGHT_EDGE,
     height - 59,
-    7.1,
+    7.0,
     fontReg,
     rgb(0.80, 0.80, 0.84)
   );
@@ -352,24 +398,23 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   y = height - bannerH - 14;
 
-  // =========================================================================
-  // 2. MINIMALIST 2-COLUMN CLIENT & COMMISSION SPECIFICATION
-  // =========================================================================
+  // 2. 2-COLUMN CLIENT & COMMISSION SPECIFICATION (Guarded & Clamped!)
   const colGap = 14;
   const cardW = (CONTENT_W - colGap) / 2;
   const leftCardX = MARGIN_X;
   const rightCardX = MARGIN_X + cardW + colGap;
 
-  const safeClient = cleanStr(payload.clientName).trim() || 'Client Account Holder';
-  const safeCompany = cleanStr(payload.companyName).trim();
-  const safeVat = cleanStr(payload.vatOrTaxId).trim();
-  const safeProject = cleanStr(payload.projectTitle).trim() || 'Custom Studio Commission';
+  const safeClient = cleanStr(payload.clientName).trim().slice(0, ORDER_INPUT_LIMITS.clientName) || 'Client Account Holder';
+  const safeCompany = cleanStr(payload.companyName).trim().slice(0, ORDER_INPUT_LIMITS.companyName);
+  const safeVat = cleanStr(payload.vatOrTaxId).trim().slice(0, ORDER_INPUT_LIMITS.vatOrTaxId);
+  const safeProject = cleanStr(payload.projectTitle).trim().slice(0, ORDER_INPUT_LIMITS.projectTitle) || 'Voiceover Session';
+  const safeEmail = cleanStr(payload.clientEmail).trim().slice(0, ORDER_INPUT_LIMITS.clientEmail);
 
   const leftRows: { text: string; bold?: boolean; color?: ReturnType<typeof rgb> }[] = [
     { text: safeClient, bold: true },
-    { text: safeCompany ? `Company: ${safeCompany}` : 'Direct Agency Commission' },
-    { text: `Payment Email: ${payload.clientEmail}` },
-    { text: safeVat ? `VAT / Tax ID: ${safeVat}` : 'Settlement: Contra Invoice + Payment Link' },
+    { text: safeCompany ? `Company: ${safeCompany}` : 'Client Type: Independent / Individual' },
+    { text: `Billing Email: ${safeEmail}` },
+    { text: safeVat ? `VAT / Tax ID: ${safeVat}` : 'Settlement: Contra Escrow Payment Link' },
   ];
 
   const isExpress = payload.quote.addonsSelected.some((a) =>
@@ -390,7 +435,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
           : ''
       }`,
     },
-    { text: `Voice: English · ${payload.toneLabel}` },
+    { text: `Accent & Tone: Neutral English · ${payload.toneLabel}` },
     { text: `Format: ${payload.formatLabel}` },
     { text: `Due: ${payload.deliveryDate} (${turnaroundShort})`, bold: true, color: colCrimson },
   ];
@@ -399,7 +444,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     const out: { text: string; bold: boolean; color: ReturnType<typeof rgb> }[] = [];
     for (const r of rows) {
       const f = r.bold ? fontBold : fontReg;
-      const wrapped = wrapText(r.text, textWidth, f, 7.6, unicodeReady);
+      const wrapped = wrapText(r.text, textWidth, f, 7.6, unicodeReady, supportedCodePoints).slice(0, 4);
       for (const ln of wrapped) {
         out.push({ text: ln, bold: Boolean(r.bold), color: r.color ?? colTextDark });
       }
@@ -411,9 +456,13 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   const rightWrapped = buildWrappedCardLines(rightRows, cardW - 22);
   const cardsH = 20 + Math.max(leftWrapped.length, rightWrapped.length) * 10.2 + 8;
 
+  if (y - cardsH < BOTTOM_SAFE + 20) {
+    y = addContinuationPage('CLIENT & COMMISSION DETAILS');
+  }
+
   page.drawRectangle({ x: leftCardX, y: y - cardsH, width: cardW, height: cardsH, color: colSurface });
   page.drawRectangle({ x: leftCardX, y: y - cardsH, width: 2.2, height: cardsH, color: colCrimson });
-  drawTextSafe(page, 'BILLED TO / CLIENT', {
+  drawTextSafe(page, 'CLIENT DETAILS', {
     x: leftCardX + 11,
     y: y - 12.5,
     size: 6.9,
@@ -432,7 +481,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   page.drawRectangle({ x: rightCardX, y: y - cardsH, width: cardW, height: cardsH, color: colSurface });
   page.drawRectangle({ x: rightCardX, y: y - cardsH, width: 2.2, height: cardsH, color: colObsidian });
-  drawTextSafe(page, 'COMMISSION SPECIFICATION', {
+  drawTextSafe(page, 'SESSION SPECIFICATION', {
     x: rightCardX + 11,
     y: y - 12.5,
     size: 6.9,
@@ -451,9 +500,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   y -= cardsH + 10;
 
-  // =========================================================================
-  // 3. CRISP ITEMIZED LEDGER TABLE
-  // =========================================================================
+  // 3. ITEMIZED LEDGER TABLE
   const drawTableHeader = (topY: number) => {
     page.drawRectangle({ x: MARGIN_X, y: topY - 18, width: CONTENT_W, height: 18, color: colObsidian });
     drawTextSafe(page, 'ITEM / LICENSING DESCRIPTION', {
@@ -468,19 +515,19 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   };
 
   if (y - 54 < BOTTOM_SAFE) {
-    y = addContinuationPage();
+    y = addContinuationPage('ITEMIZED FEE SCHEDULE');
   }
   y = drawTableHeader(y);
 
   const labelMaxW = CONTENT_W - 106;
   for (let idx = 0; idx < payload.quote.lineItems.length; idx++) {
     const item = payload.quote.lineItems[idx];
-    const titleLines = wrapText(item.label, labelMaxW, fontSemi, 7.9, unicodeReady);
-    const detailLines = wrapText(item.detail, labelMaxW, fontReg, 6.7, unicodeReady);
+    const titleLines = wrapText(item.label, labelMaxW, fontSemi, 7.9, unicodeReady, supportedCodePoints);
+    const detailLines = wrapText(item.detail, labelMaxW, fontReg, 6.7, unicodeReady, supportedCodePoints);
     const rowH = Math.max(21, 5.5 + titleLines.length * 9.0 + detailLines.length * 7.5 + 3.5);
 
     if (y - rowH < BOTTOM_SAFE + 16) {
-      y = addContinuationPage();
+      y = addContinuationPage('ITEMIZED FEE SCHEDULE');
       y = drawTableHeader(y);
     }
 
@@ -520,23 +567,26 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   y -= 9;
 
-  // =========================================================================
-  // 4. FINANCIAL TOTALS + AGENCY CONTRA PAYMENT LINK WORKFLOW
-  // =========================================================================
+  // 4. FINANCIAL TOTALS + CONTRA WORKFLOW
   const contraSteps = [
-    `1. Agency Review: We review your submitted order (${payload.invoiceId}) & production script for ${payload.deliveryDate}.`,
-    `2. Payment Link Delivery: We send your secure Contra payment link together with this invoice directly to ${payload.clientEmail}.`,
-    `3. Platform Processing Fee: Expect approx. $25–$40 USD in Contra buyer platform fees at checkout (est. $${payload.quote.estTotalWithContraLowUsd}–$${payload.quote.estTotalWithContraHighUsd} total).`,
+    `1. Studio Review: We confirm your brief (${payload.invoiceId}) & script timing for ${payload.deliveryDate}.`,
+    `2. Checkout Dispatch: A secure Contra payment link is emailed alongside this statement to ${safeEmail}.`,
+    `3. Platform Processing: Buyer service fee (~$25–$40 USD) is added at Contra checkout (est. $${payload.quote.estTotalWithContraLowUsd}–$${payload.quote.estTotalWithContraHighUsd} total).`,
   ];
   const wrappedContra: string[] = [];
   for (const s of contraSteps) {
-    wrappedContra.push(...wrapText(s, CONTENT_W - 22, fontReg, 7.0, unicodeReady));
+    wrappedContra.push(...wrapText(s, CONTENT_W - 22, fontReg, 7.0, unicodeReady, supportedCodePoints));
   }
   const contraBoxH = 18 + wrappedContra.length * 8.8 + 5;
-  const ledgerH = 54;
+
+  const wrappedRightsLines: string[] = [];
+  for (const pt of RIGHTS_POLICY_POINTS) {
+    wrappedRightsLines.push(...wrapText(`• ${pt}`, 230, fontReg, 6.6, unicodeReady, supportedCodePoints));
+  }
+  const ledgerH = Math.max(58, 22 + wrappedRightsLines.length * 9.0 + 4);
 
   if (y - (ledgerH + 8 + contraBoxH + 10) < BOTTOM_SAFE) {
-    y = addContinuationPage();
+    y = addContinuationPage('TOTALS & SETTLEMENT');
   }
 
   const leftPolicyW = 246;
@@ -545,40 +595,36 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   page.drawRectangle({ x: MARGIN_X, y: y - ledgerH, width: leftPolicyW, height: ledgerH, color: colSurface });
   page.drawRectangle({ x: MARGIN_X, y: y - ledgerH, width: 2.2, height: ledgerH, color: colRule });
-  drawTextSafe(page, 'RIGHTS OWNERSHIP & TAX STATUS', {
+  drawTextSafe(page, 'RIGHTS OWNERSHIP & BILLING POLICY', {
     x: MARGIN_X + 10,
     y: y - 12,
     size: 6.7,
     font: fontBold,
     color: colCrimson,
   });
-  [
-    '• Commercial/Broadcast rights activate upon full cleared payment.',
-    '• B2B export service: 0% local VAT (client reverse-charge applies).',
-    '• Strictly excluded from AI voice cloning or synthetic datasets.',
-  ].forEach((pb, i) => {
+  wrappedRightsLines.forEach((pb, i) => {
     drawTextSafe(page, pb, {
       x: MARGIN_X + 10,
-      y: y - 23.5 - i * 9.5,
-      size: 6.7,
+      y: y - 23 - i * 8.9,
+      size: 6.6,
       font: fontReg,
       color: colTextDark,
     });
   });
 
-  // Obsidian Studio Net Total Box (Tall clean Plus Jakarta Sans numerals — ZERO Viking serif!)
-  page.drawRectangle({ x: totalBoxX, y: y - 31, width: totalBoxW, height: 31, color: colObsidian });
+  // Obsidian Studio Net Total Box
+  page.drawRectangle({ x: totalBoxX, y: y - 34, width: totalBoxW, height: 34, color: colObsidian });
   drawTextSafe(page, 'STUDIO NET TOTAL', {
     x: totalBoxX + 11,
-    y: y - 13.5,
+    y: y - 14,
     size: 7.8,
     font: fontBold,
     color: colWhite,
   });
-  drawTextSafe(page, 'Payable to Scripten Agency', {
+  drawTextSafe(page, 'Payable to Vellex · Scripten Studio', {
     x: totalBoxX + 11,
-    y: y - 23.5,
-    size: 6.4,
+    y: y - 24.5,
+    size: 6.3,
     font: fontReg,
     color: rgb(0.75, 0.75, 0.78),
   });
@@ -586,10 +632,10 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     page,
     `$${payload.quote.studioTotalUsd.toFixed(2)} USD`,
     RIGHT_EDGE - 11,
-    y - 19.5,
+    y - 20.5,
     12.8,
     fontBold,
-    colCrimsonBright
+    colGreen
   );
 
   // Slim Contra Estimate Strip attached right below
@@ -597,14 +643,14 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     x: totalBoxX,
     y: y - ledgerH,
     width: totalBoxW,
-    height: 23,
+    height: ledgerH - 34,
     color: colCrimsonSoft,
     borderColor: colCrimson,
     borderWidth: 0.7,
   });
   drawTextSafe(page, 'Est. Contra Checkout (+$25–$40):', {
     x: totalBoxX + 10,
-    y: y - 41,
+    y: y - 44,
     size: 6.7,
     font: fontSemi,
     color: colCrimson,
@@ -613,7 +659,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     page,
     `$${payload.quote.estTotalWithContraLowUsd} – $${payload.quote.estTotalWithContraHighUsd}`,
     RIGHT_EDGE - 10,
-    y - 48.5,
+    y - Math.min(ledgerH - 6, 52),
     7.8,
     fontBold,
     colCharcoal
@@ -621,9 +667,8 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   y -= ledgerH + 8;
 
-  // Section 5: Agency Payment Link Workflow Box
   if (y - contraBoxH < BOTTOM_SAFE) {
-    y = addContinuationPage();
+    y = addContinuationPage('SETTLEMENT WORKFLOW');
   }
   page.drawRectangle({
     x: MARGIN_X,
@@ -634,7 +679,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     borderColor: colCrimson,
     borderWidth: 0.7,
   });
-  drawTextSafe(page, 'PAYMENT LINK WORKFLOW & CONTRA FEES', {
+  drawTextSafe(page, 'SETTLEMENT & CONTRA ESCROW WORKFLOW', {
     x: MARGIN_X + 11,
     y: y - 11.5,
     size: 7.0,
@@ -647,71 +692,47 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     cy -= 8.8;
   }
 
-  y -= contraBoxH + 10;
+  y -= contraBoxH + 12;
 
-  // =========================================================================
-  // 6. BINDING LEGAL CLAUSES + PRODUCTION BRIEF (KEEP-TOGETHER WITH SIGNATURES!)
-  // =========================================================================
-  const legalClauses = [
-    '1. Non-Refundable Work: All studio commissions are strictly final and non-refundable once voice recording begins or initial deliverables are sent.',
-    '2. Revision Scope: Two (2) free pickup rounds included within 7 days strictly for tone, pacing, or pronunciation of the originally approved script.',
-    '3. New Scripts & Scope Changes: Entirely new scripts or copy additions after booking are billed separately at standard word-count rates — previously purchased Commercial/Broadcast rights carry forward without being recharged.',
-  ];
-
+  // 5. SYNCHRONIZED LEGAL CLAUSES & FULL PRODUCTION BRIEF
   const wrappedLegalLines: string[] = [];
-  for (const lc of legalClauses) {
-    wrappedLegalLines.push(...wrapText(lc, CONTENT_W - 14, fontReg, 6.8, unicodeReady));
+  for (const lc of LEGAL_CLAUSES) {
+    wrappedLegalLines.push(...wrapText(lc, CONTENT_W - 14, fontReg, 6.8, unicodeReady, supportedCodePoints));
   }
 
   const briefItems: string[] = [];
-  if (payload.pronunciationNotes.trim()) {
-    briefItems.push(`Direction & Pronunciations: ${payload.pronunciationNotes.trim()}`);
+  const clippedNotes = payload.pronunciationNotes.trim().slice(0, ORDER_INPUT_LIMITS.pronunciationNotes);
+  if (clippedNotes) {
+    briefItems.push(`Direction & Pronunciations: ${clippedNotes}`);
   } else if (payload.metrics.pronunciationNotes.length > 0) {
     briefItems.push(`Key Script Terms / Cues: ${payload.metrics.pronunciationNotes.join(', ')}`);
   }
   if (payload.referenceUrl.trim()) {
-    briefItems.push(`Reference Link: ${payload.referenceUrl.trim()}`);
+    briefItems.push(`Reference Link: ${payload.referenceUrl.trim().slice(0, ORDER_INPUT_LIMITS.referenceUrl)}`);
   }
   if (payload.scriptText.trim()) {
-    const cleanScript = payload.scriptText.trim().replace(/\s+/g, ' ');
+    const cleanScript = payload.scriptText.trim().replace(/\r\n/g, '\n');
+    const clippedScript = cleanScript.slice(0, ORDER_INPUT_LIMITS.pdfScriptMax);
     briefItems.push(
-      `Script (${payload.metrics.wordCount} words · ~${payload.metrics.estimatedDurationLabel}): "${cleanScript.slice(
-        0,
-        1400
-      )}${cleanScript.length > 1400 ? ' [...]' : ''}"`
+      `Script (${payload.metrics.wordCount} words · Est. ${payload.metrics.estimatedDurationLabel}):\n${clippedScript}${
+        cleanScript.length > ORDER_INPUT_LIMITS.pdfScriptMax ? ' [...]' : ''
+      }`
     );
   }
   if (briefItems.length === 0) {
-    briefItems.push('Final script to be confirmed via email / Contra project workspace.');
+    briefItems.push('Final script to be shared via email or Contra workspace.');
   }
 
   const wrappedBriefLines: string[] = [];
   for (const b of briefItems) {
-    wrappedBriefLines.push(...wrapText(`• ${b}`, CONTENT_W - 14, fontReg, 7.1, unicodeReady));
+    wrappedBriefLines.push(...wrapText(`• ${b}`, CONTENT_W - 14, fontReg, 7.1, unicodeReady, supportedCodePoints));
   }
 
-  const sigBlockNeeded = 74;
-  const legalPlusBriefH = 16 + wrappedLegalLines.length * 8.6 + 18 + wrappedBriefLines.length * 9.0;
-
-  if (y - (legalPlusBriefH + sigBlockNeeded) < BOTTOM_SAFE) {
-    if (y >= BOTTOM_SAFE + 16) {
-      drawTextSafe(
-        page,
-        '→ Studio Terms, Production Brief & Dual Signatures continue on Page 2.',
-        {
-          x: MARGIN_X,
-          y: y - 4,
-          size: 7.0,
-          font: fontSemi,
-          color: colMuted,
-        }
-      );
-    }
-    y = addContinuationPage();
+  if (y < BOTTOM_SAFE + 42) {
+    y = addContinuationPage('PRODUCTION POLICY & TERMS');
   }
 
-  // Legal Clauses Block
-  drawTextSafe(page, 'PRODUCTION POLICY, CANCELLATION & NEW SCRIPT TERMS', {
+  drawTextSafe(page, 'PRODUCTION POLICY, PICKUPS & RE-RECORDS', {
     x: MARGIN_X,
     y: y - 2,
     size: 7.0,
@@ -721,8 +742,8 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   y -= 12;
 
   for (const ln of wrappedLegalLines) {
-    if (y < BOTTOM_SAFE + sigBlockNeeded + 6) {
-      y = addContinuationPage();
+    if (y < BOTTOM_SAFE + 14) {
+      y = addContinuationPage('PRODUCTION POLICY (CONTINUED)');
       drawTextSafe(page, 'PRODUCTION POLICY (CONTINUED)', {
         x: MARGIN_X,
         y,
@@ -736,13 +757,12 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     y -= 8.6;
   }
 
-  y -= 6;
+  y -= 8;
 
-  // Brief Section
-  if (y < BOTTOM_SAFE + sigBlockNeeded + 18) {
-    y = addContinuationPage();
+  if (y < BOTTOM_SAFE + 28) {
+    y = addContinuationPage('PRODUCTION BRIEF & SCRIPT');
   }
-  drawTextSafe(page, 'PRODUCTION BRIEF & SCRIPT NOTES', {
+  drawTextSafe(page, 'PRODUCTION BRIEF & FULL SCRIPT', {
     x: MARGIN_X,
     y: y - 2,
     size: 7.0,
@@ -752,8 +772,8 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   y -= 12;
 
   for (const ln of wrappedBriefLines) {
-    if (y < BOTTOM_SAFE + sigBlockNeeded + 6) {
-      y = addContinuationPage();
+    if (y < BOTTOM_SAFE + 14) {
+      y = addContinuationPage('PRODUCTION BRIEF & SCRIPT (CONTINUED)');
       drawTextSafe(page, 'PRODUCTION BRIEF (CONTINUED)', {
         x: MARGIN_X,
         y,
@@ -767,14 +787,13 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     y -= 9.0;
   }
 
-  // =========================================================================
-  // 7. DUAL AUTHORIZATION SIGNATURES (CLIENT LEFT + MONOCHROME AGENCY RIGHT · ZERO STAMP!)
-  // =========================================================================
+  // 6. DUAL AUTHORIZATION SIGNATURES (Proportion-Preserved Client PNG + Monochrome Agency Ink)
+  const sigBlockNeeded = 86;
   if (y - sigBlockNeeded < BOTTOM_SAFE) {
-    y = addContinuationPage();
+    y = addContinuationPage('AUTHORIZED SIGNATURES');
   }
 
-  const sigTopY = Math.min(y - 10, 118);
+  const sigTopY = Math.min(y - 10, 128);
   page.drawLine({
     start: { x: MARGIN_X, y: sigTopY },
     end: { x: RIGHT_EDGE, y: sigTopY },
@@ -785,9 +804,9 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   const colHalfW = 215;
   const clientSigX = MARGIN_X;
   const agencySigLeftX = RIGHT_EDGE - colHalfW;
-  const sigRuleY = sigTopY - 52;
+  const sigRuleY = sigTopY - 56;
 
-  // LEFT: CLIENT E-SIGNATURE (Embedded transparent dark-ink PNG drawn by client, or clean signed note)
+  // Preserve exact 640:180 (3.5556:1) signature aspect ratio — zero vertical squashing
   const clientPngBytes = dataUrlToUint8Array(payload.clientSignatureDataUrl);
   if (clientPngBytes) {
     try {
@@ -795,11 +814,11 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
       page.drawImage(sigImg, {
         x: clientSigX + 4,
         y: sigRuleY + 4,
-        width: 175,
-        height: 37.5,
+        width: 170,
+        height: 47.8,
       });
     } catch {
-      drawTextSafe(page, `/s/ ${safeClient}`, {
+      drawTextSafe(page, `/s/ ${truncateToWidth(safeClient, 195, fontBold, 13)}`, {
         x: clientSigX + 4,
         y: sigRuleY + 14,
         size: 13,
@@ -808,7 +827,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
       });
     }
   } else {
-    drawTextSafe(page, `/s/ ${safeClient} (Digital Order Acceptance)`, {
+    drawTextSafe(page, `/s/ ${truncateToWidth(safeClient, 195, fontSemi, 9.5)} (Digital Acceptance)`, {
       x: clientSigX + 4,
       y: sigRuleY + 14,
       size: 9.5,
@@ -823,19 +842,21 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     thickness: 0.75,
     color: colTextDark,
   });
-  drawTextSafe(
-    page,
-    `CLIENT ACCEPTANCE  ·  ${safeClient.toUpperCase()}`,
-    {
-      x: clientSigX,
-      y: sigRuleY - 10,
-      size: 6.4,
-      font: fontBold,
-      color: colTextDark,
-    }
-  );
 
-  // RIGHT: SINGLE-COLOR MONOCHROME INK AGENCY SIGNATURE ("Vellex · Scripten Studio" — NO SEAL STAMP!)
+  const clientCaption = truncateToWidth(
+    `CLIENT ACCEPTANCE  ·  ${safeClient.toUpperCase()}`,
+    colHalfW,
+    fontBold,
+    6.4
+  );
+  drawTextSafe(page, clientCaption, {
+    x: clientSigX,
+    y: sigRuleY - 10,
+    size: 6.4,
+    font: fontBold,
+    color: colTextDark,
+  });
+
   const sigTopAnchorY = sigTopY - 4;
   const sigScale = 0.85;
   for (const pathD of VELLEX_INK_PATHS) {
@@ -856,7 +877,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   });
   drawRightOn(
     page,
-    'VELLEX  ·  SCRIPTEN AGENCY AUTHORIZED SIGNATORY',
+    'VELLEX  ·  SCRIPTEN STUDIO',
     RIGHT_EDGE,
     sigRuleY - 10,
     6.4,
@@ -864,27 +885,31 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     colTextDark
   );
 
-  // Consistent agency footer across all pages
+  // 7. FOOTER ACROSS ALL PAGES
   const totalPages = pages.length;
   pages.forEach((p, idx) => {
     p.drawLine({
       start: { x: MARGIN_X, y: 34 },
       end: { x: RIGHT_EDGE, y: 34 },
-      thickness: 0.45,
+      thickness: 0.5,
       color: colRule,
     });
-    drawTextSafe(
+    drawTextSafe(p, 'Vellex · Scripten Studio   ·   scriptenagency@gmail.com   ·   https://scripten.pages.dev', {
+      x: MARGIN_X,
+      y: 22,
+      size: 6.7,
+      font: fontReg,
+      color: colMuted,
+    });
+    drawRightOn(
       p,
-      'Scripten Agency  ·  scriptenagency@gmail.com  ·  https://contra.com/scripten',
-      {
-        x: MARGIN_X,
-        y: 22,
-        size: 6.9,
-        font: fontReg,
-        color: colMuted,
-      }
+      `Page ${idx + 1} of ${totalPages}`,
+      RIGHT_EDGE,
+      22,
+      6.7,
+      fontSemi,
+      colMuted
     );
-    drawRightOn(p, `Page ${idx + 1} of ${totalPages}`, RIGHT_EDGE, 22, 6.9, fontSemi, colMuted);
   });
 
   return doc.save();

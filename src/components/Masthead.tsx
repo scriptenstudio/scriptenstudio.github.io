@@ -2,6 +2,7 @@ import type { NavSectionId } from '../hooks/useScrollDrivers';
 
 interface MastheadProps {
   activeSection: NavSectionId;
+  brandDissolved?: boolean;
 }
 
 const NAV_ITEMS: { id: NavSectionId; label: string; href: string }[] = [
@@ -12,13 +13,20 @@ const NAV_ITEMS: { id: NavSectionId; label: string; href: string }[] = [
   { id: 'project', label: 'CONTACT', href: '#project' },
 ];
 
-export function Masthead({ activeSection }: MastheadProps) {
+export function Masthead({ activeSection, brandDissolved = false }: MastheadProps) {
   return (
     <header
       id="masthead-bar"
       className="sticky top-0 z-40 bg-[#050506]/90 backdrop-blur-md"
     >
-      {/* Header bottom hairline broken cleanly across the docked S horizontal footprint so zero 1px seam cuts across S */}
+      <a
+        href="#work"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-[60] focus:rounded-[2px] focus:border focus:border-[#E61919] focus:bg-[#050506] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+      >
+        Skip to voice reels
+      </a>
+
+      {/* Header bottom hairline broken cleanly across the docked S horizontal footprint */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute bottom-0 left-0 h-[1px] bg-[#F4F1EE]/[0.09]"
@@ -42,11 +50,14 @@ export function Masthead({ activeSection }: MastheadProps) {
         id="masthead-inner"
         className="relative mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-1.5 px-2.5 min-[380px]:px-3.5 sm:gap-4 sm:px-8"
       >
-        {/* Left Logo + Wordmark visible on ALL screens -> dissolves cleanly when Hero S docks */}
         <a
           id="masthead-brand"
           href="#top"
-          className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded pb-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] will-change-transform sm:gap-2.5 sm:pb-1"
+          tabIndex={brandDissolved ? -1 : 0}
+          aria-hidden={brandDissolved || undefined}
+          className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded pb-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] will-change-transform sm:gap-2.5 sm:pb-1 ${
+            brandDissolved ? 'pointer-events-none' : ''
+          }`}
           style={{
             opacity: 'calc(1 - var(--nav-dissolve, 0))',
             transform:
@@ -55,8 +66,8 @@ export function Masthead({ activeSection }: MastheadProps) {
           }}
         >
           <img
-            src="/brand/scripten-s-mark.png"
-            alt="Scripten 3D Crimson Emblem"
+            src="/brand/scripten-s-mark-sm.png"
+            alt="Scripten S Emblem"
             width={18}
             height={28}
             className="h-[22px] w-auto object-contain sm:h-7"
@@ -66,7 +77,6 @@ export function Masthead({ activeSection }: MastheadProps) {
           </span>
         </a>
 
-        {/* Clean Bold ALL CAPS Editorial Nav Tabs sized cleanly for 320px..4K screens with Moving Crimson Gleam */}
         <nav
           id="masthead-nav"
           aria-label="Primary sections"
@@ -101,13 +111,14 @@ export function Masthead({ activeSection }: MastheadProps) {
         </nav>
       </div>
 
-      {/* Horizontal Clean Scarlet Scroll Laser: meets docked S & springs back on collision refusal */}
+      {/* GPU-Composited Scarlet Scroll Laser (scaleX — zero layout reflow!) */}
       <div
         aria-hidden="true"
-        className="cinema-tab-line pointer-events-none absolute bottom-0 left-0 h-[2px] will-change-transform"
+        className="cinema-tab-line pointer-events-none absolute bottom-0 left-0 h-[2px] origin-left will-change-transform"
         style={{
-          width: 'calc(var(--bar-max-px, 1120px) * var(--page-p, 0))',
-          transform: 'translate3d(calc(var(--refuse-p, 0) * -12px), 0, 0)',
+          width: 'var(--bar-max-px, 1120px)',
+          transform:
+            'translate3d(calc(var(--refuse-p, 0) * -12px), 0, 0) scaleX(var(--page-p, 0))',
         }}
       />
     </header>
