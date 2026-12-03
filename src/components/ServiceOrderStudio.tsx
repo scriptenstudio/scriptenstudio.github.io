@@ -49,6 +49,11 @@ import { trapTabInsideContainer } from '../utils/focusTrap';
 import { VELLEX_INK_PATHS, VELLEX_SIGN_VIEWBOX } from '../utils/vellexSignature';
 import { SignatureCanvas } from './SignatureCanvas';
 import { StudioSelect, type StudioSelectOption } from './StudioSelect';
+import {
+  isTurnstileRequiredOnOrigin,
+  TurnstileWidget,
+  type TurnstileWidgetHandle,
+} from './TurnstileWidget';
 
 type WorkflowStepIndex = 0 | 1 | 2 | 3 | 4;
 
@@ -214,6 +219,7 @@ export function ServiceOrderStudio() {
   const [vatOrTaxId, setVatOrTaxId] = useState('');
   const [clientSignatureDataUrl, setClientSignatureDataUrl] = useState<string | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
 
   const [formError, setFormError] = useState<string | null>(null);
   const [historyClearedNotice, setHistoryClearedNotice] = useState(false);
@@ -265,6 +271,7 @@ export function ServiceOrderStudio() {
   const invoiceDialogCardRef = useRef<HTMLDivElement>(null);
   const invoiceModalCloseRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.hash === '#order' && window.scrollY < 40) {
@@ -545,9 +552,16 @@ export function ServiceOrderStudio() {
 
   const handleRetryDispatch = async () => {
     if (!lastApiPayload) return;
+    if (isTurnstileRequiredOnOrigin() && !turnstileToken) {
+      setIsInvoiceModalOpen(false);
+      setActiveStep(4);
+      setFormError('Please complete the quick security check below, then retry sync.');
+      return;
+    }
     setDispatchStatus('syncing');
     setDispatchErrorCode(null);
-    const res = await submitOrderToApi(lastApiPayload);
+    const res = await submitOrderToApi({ ...lastApiPayload, turnstileToken: turnstileToken || '' });
+    turnstileRef.current?.reset();
     setDispatchStatus(res.ok ? 'confirmed' : 'fallback');
     setDispatchErrorCode(res.ok ? null : res.error || 'sync_unavailable');
   };
@@ -570,6 +584,11 @@ export function ServiceOrderStudio() {
     if (clientErr) {
       setActiveStep(3);
       setFormError(clientErr);
+      return;
+    }
+    if (isTurnstileRequiredOnOrigin() && !turnstileToken) {
+      if (activeStep < 3) setActiveStep(3);
+      setFormError('Please complete the quick human verification check below before confirming.');
       return;
     }
 
@@ -663,6 +682,7 @@ export function ServiceOrderStudio() {
         issueDate,
         fileName,
         acceptedTerms: true,
+        turnstileToken: turnstileToken || '',
         studioTotalUsd: finalQuote.studioTotalUsd,
         client: {
           name: clientName.trim(),
@@ -745,6 +765,7 @@ export function ServiceOrderStudio() {
 
       // Verifiable JSON dispatch (updates UI truthfully without silent `no-cors` lies)
       void submitOrderToApi(apiPayload).then((res) => {
+        turnstileRef.current?.reset();
         setDispatchStatus(res.ok ? 'confirmed' : 'fallback');
         setDispatchErrorCode(res.ok ? null : res.error || 'sync_unavailable');
       });
@@ -1669,6 +1690,12 @@ export function ServiceOrderStudio() {
                             Session details updated — generate a fresh PDF statement to reflect your latest changes.
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {isUnlocked && activeStep >= 3 && (
+                      <div className="mt-3">
+                        <TurnstileWidget ref={turnstileRef} onTokenChange={setTurnstileToken} />
                       </div>
                     )}
                   </div>
