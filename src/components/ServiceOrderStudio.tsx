@@ -104,12 +104,15 @@ function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
+const DEFAULT_ORDER_WEBHOOK_URL =
+  'https://script.google.com/macros/s/AKfycbyHtQgtw1slsyvv3FU0TtbSltdef3qBN6gBxvF16M0qeLVaei4QmMvCxFq-bLYkvlMa/exec';
+
 /**
- * Silent webhook bridge ready for Google Apps Script (doPost) endpoint.
- * Configure VITE_ORDER_WEBHOOK_URL in .env to auto-email signed PDFs & log orders.
+ * Silent webhook bridge wired to Google Apps Script (doPost) endpoint.
+ * Reads VITE_ORDER_WEBHOOK_URL override when present, defaulting cleanly to production webhook.
  */
 async function dispatchOrderSilently(payload: Record<string, unknown>): Promise<void> {
-  const webhookUrl = import.meta.env.VITE_ORDER_WEBHOOK_URL;
+  const webhookUrl = import.meta.env.VITE_ORDER_WEBHOOK_URL || DEFAULT_ORDER_WEBHOOK_URL;
   if (!webhookUrl) return;
   try {
     await fetch(webhookUrl, {
