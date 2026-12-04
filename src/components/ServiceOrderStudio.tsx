@@ -50,10 +50,11 @@ import { VELLEX_INK_PATHS, VELLEX_SIGN_VIEWBOX } from '../utils/vellexSignature'
 import { SignatureCanvas } from './SignatureCanvas';
 import { StudioSelect, type StudioSelectOption } from './StudioSelect';
 import {
-  isTurnstileRequiredOnOrigin,
-  TurnstileWidget,
-  type TurnstileWidgetHandle,
-} from './TurnstileWidget';
+  clearSilentChallengeCache,
+  solveSilentShield,
+  warmSilentChallenge,
+  type SolvedSilentShield,
+} from '../utils/silentShield';
 
 type WorkflowStepIndex = 0 | 1 | 2 | 3 | 4;
 
@@ -127,6 +128,49 @@ function uint8ToBase64(bytes: Uint8Array): string {
 }
 
 type OrderDispatchStatus = 'syncing' | 'confirmed' | 'fallback';
+
+/**
+ * Sends a booking to the Cloudflare Pages /api/orders endpoint with an invisible
+ * payload-bound proof-of-work token and refreshes once transparently on token expiry/replay.
+ */
+async function dispatchProtectedOrder(
+  basePayload: Record<string, unknown>,
+  studioRefToken: string,
+  preSolvedShield?: SolvedSilentShield | null
+): Promise<{ ok: boolean; error?: string }> {
+  const invoiceId = String(basePayload.invoiceId || '');
+  const clientObj = (basePayload.client && typeof basePayload.client === 'object'
+    ? basePayload.client
+    : {}) as { email?: string };
+  const clientEmail = String(clientObj.email || '');
+
+  let shield = preSolvedShield ?? null;
+  if (!shield) {
+    shield = await solveSilentShield(invoiceId, clientEmail, true).catch(() => null);
+  }
+
+  const sendWithShield = (s: SolvedSilentShield | null) =>
+    submitOrderToApi({
+      ...basePayload,
+      studioRefToken,
+      ...(s ? { challengeToken: s.challengeToken, powNonce: s.powNonce } : {}),
+    });
+
+  const first = await sendWithShield(shield);
+  if (
+    !first.ok &&
+    (first.error === 'challenge_expired' ||
+      first.error === 'challenge_replay' ||
+      first.error === 'challenge_invalid')
+  ) {
+    clearSilentChallengeCache();
+    const freshShield = await solveSilentShield(invoiceId, clientEmail, true).catch(() => null);
+    if (freshShield) {
+      return sendWithShield(freshShield);
+    }
+  }
+  return first;
+}
 
 /**
  * Same-origin Cloudflare Pages API bridge (/api/orders).
@@ -219,7 +263,7 @@ export function ServiceOrderStudio() {
   const [vatOrTaxId, setVatOrTaxId] = useState('');
   const [clientSignatureDataUrl, setClientSignatureDataUrl] = useState<string | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [studioRefToken, setStudioRefToken] = useState('');
 
   const [formError, setFormError] = useState<string | null>(null);
   const [historyClearedNotice, setHistoryClearedNotice] = useState(false);
@@ -271,7 +315,18 @@ export function ServiceOrderStudio() {
   const invoiceDialogCardRef = useRef<HTMLDivElement>(null);
   const invoiceModalCloseRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
-  const turnstileRef = useRef<TurnstileWidgetHandle>(null);
+
+  useEffect(() => {
+    if (!isUnlocked) return;
+    void warmSilentChallenge().catch(() => {});
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        void warmSilentChallenge(true).catch(() => {});
+      }
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, [isUnlocked]);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.hash === '#order' && window.scrollY < 40) {
@@ -552,16 +607,9 @@ export function ServiceOrderStudio() {
 
   const handleRetryDispatch = async () => {
     if (!lastApiPayload) return;
-    if (isTurnstileRequiredOnOrigin() && !turnstileToken) {
-      setIsInvoiceModalOpen(false);
-      setActiveStep(4);
-      setFormError('Please complete the quick security check below, then retry sync.');
-      return;
-    }
     setDispatchStatus('syncing');
     setDispatchErrorCode(null);
-    const res = await submitOrderToApi({ ...lastApiPayload, turnstileToken: turnstileToken || '' });
-    turnstileRef.current?.reset();
+    const res = await dispatchProtectedOrder(lastApiPayload, studioRefToken);
     setDispatchStatus(res.ok ? 'confirmed' : 'fallback');
     setDispatchErrorCode(res.ok ? null : res.error || 'sync_unavailable');
   };
@@ -584,11 +632,6 @@ export function ServiceOrderStudio() {
     if (clientErr) {
       setActiveStep(3);
       setFormError(clientErr);
-      return;
-    }
-    if (isTurnstileRequiredOnOrigin() && !turnstileToken) {
-      if (activeStep < 3) setActiveStep(3);
-      setFormError('Please complete the quick human verification check below before confirming.');
       return;
     }
 
@@ -633,7 +676,10 @@ export function ServiceOrderStudio() {
         referenceUrl,
       });
 
-      const { generateStudioInvoicePdf } = await import('../utils/invoicePdf');
+      const [{ generateStudioInvoicePdf }, preSolvedShield] = await Promise.all([
+        import('../utils/invoicePdf'),
+        solveSilentShield(invoiceId, clientEmail).catch(() => null),
+      ]);
       const bytes = await generateStudioInvoicePdf({
         invoiceId,
         issueDate,
@@ -682,7 +728,6 @@ export function ServiceOrderStudio() {
         issueDate,
         fileName,
         acceptedTerms: true,
-        turnstileToken: turnstileToken || '',
         studioTotalUsd: finalQuote.studioTotalUsd,
         client: {
           name: clientName.trim(),
@@ -763,9 +808,8 @@ export function ServiceOrderStudio() {
       a.click();
       document.body.removeChild(a);
 
-      // Verifiable JSON dispatch (updates UI truthfully without silent `no-cors` lies)
-      void submitOrderToApi(apiPayload).then((res) => {
-        turnstileRef.current?.reset();
+      // Verifiable JSON dispatch with silent background PoW shield (zero client disturbance)
+      void dispatchProtectedOrder(apiPayload, studioRefToken, preSolvedShield).then((res) => {
         setDispatchStatus(res.ok ? 'confirmed' : 'fallback');
         setDispatchErrorCode(res.ok ? null : res.error || 'sync_unavailable');
       });
@@ -1693,11 +1737,24 @@ export function ServiceOrderStudio() {
                       </div>
                     )}
 
-                    {isUnlocked && activeStep >= 3 && (
-                      <div className="mt-3">
-                        <TurnstileWidget ref={turnstileRef} onTokenChange={setTurnstileToken} />
-                      </div>
-                    )}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none fixed left-0 top-0 h-[1px] w-[1px] overflow-hidden opacity-0"
+                    >
+                      <input
+                        id="x_studio_ref_b9"
+                        name="x_studio_ref_b9"
+                        type="text"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        data-1p-ignore="true"
+                        data-lpignore="true"
+                        data-bwignore="true"
+                        data-form-type="other"
+                        value={studioRefToken}
+                        onChange={(e) => setStudioRefToken(e.target.value)}
+                      />
+                    </div>
                   </div>
 
                   {/* PINNED BOTTOM NAVIGATION BAR */}

@@ -16,41 +16,30 @@ import {
   type UsageRightsId,
   type VocalToneId,
 } from '../../shared/orderContract';
+import {
+  incrementWindowCounter,
+  isAllowedOrigin,
+  isCrossSiteFetch,
+  isNonceBurned,
+  jsonNoStore,
+  markNonceBurned,
+  sha256HexEdge,
+  verifyChallengeToken,
+  type ShieldSecretEnv,
+} from '../../shared/edgeShieldCrypto';
+import {
+  buildPowChallengeInput,
+  hasLeadingZeroBits,
+  isDisposableEmailDomain,
+} from '../../shared/silentShieldContract';
 
-interface PagesEnv {
+interface PagesEnv extends ShieldSecretEnv {
   GAS_WEBHOOK_URL?: string;
-  GAS_SHARED_SECRET?: string;
-  TURNSTILE_SECRET_KEY?: string;
 }
 
 interface PagesContext {
   request: Request;
   env: PagesEnv;
-}
-
-const ALLOWED_ORIGINS = new Set([
-  'https://scripten.pages.dev',
-  'https://scripten.agency',
-  'https://www.scripten.agency',
-]);
-
-function isAllowedOrigin(originHeader: string | null): boolean {
-  if (!originHeader) return true;
-  if (ALLOWED_ORIGINS.has(originHeader)) return true;
-  if (/^https:\/\/[a-z0-9-]+\.scripten\.pages\.dev$/i.test(originHeader)) return true;
-  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(originHeader)) return true;
-  return false;
-}
-
-function jsonResponse(body: Record<string, unknown>, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
 }
 
 function isValidPdfBase64(b64: string): boolean {
@@ -64,38 +53,12 @@ function isValidPdfBase64(b64: string): boolean {
   }
 }
 
-async function checkEdgeRateLimit(ip: string): Promise<boolean> {
-  try {
-    const cacheStorage = caches as unknown as { default?: Cache };
-    const cache = cacheStorage?.default;
-    if (!cache) return true;
-
-    const bucket = Math.floor(Date.now() / (10 * 60 * 1000));
-    const safeIp = ip.replace(/[^a-zA-Z0-9.:_-]/g, '_').slice(0, 64) || 'unknown';
-    const keyUrl = `https://rate-limit.scripten.internal/orders/${safeIp}/${bucket}`;
-    const existing = await cache.match(keyUrl);
-    const count = existing ? Number(await existing.text()) || 0 : 0;
-    if (count >= 5) return false;
-
-    await cache.put(
-      keyUrl,
-      new Response(String(count + 1), {
-        headers: { 'Cache-Control': 'max-age=600' },
-      })
-    );
-    return true;
-  } catch {
-    return true;
-  }
-}
-
-async function verifyTurnstileIfConfigured(
+async function verifyLegacyTurnstile(
   secret: string | undefined,
   token: string,
   ip: string
 ): Promise<boolean> {
-  if (!secret) return true;
-  if (!token) return false;
+  if (!secret || !token) return false;
   try {
     const body = new URLSearchParams({ secret, response: token, remoteip: ip });
     const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -114,49 +77,40 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { request, env } = context;
 
   const origin = request.headers.get('Origin');
-  if (!isAllowedOrigin(origin)) {
-    return jsonResponse({ ok: false, error: 'forbidden_origin' }, 403);
+  if (!isAllowedOrigin(origin) || isCrossSiteFetch(request)) {
+    return jsonNoStore({ ok: false, error: 'forbidden_origin' }, 403);
   }
 
   const contentLength = Number(request.headers.get('Content-Length') || 0);
   if (contentLength > 2_500_000) {
-    return jsonResponse({ ok: false, error: 'payload_too_large' }, 413);
+    return jsonNoStore({ ok: false, error: 'payload_too_large' }, 413);
   }
 
   const clientIp = request.headers.get('CF-Connecting-IP') || '0.0.0.0';
-  const withinRateLimit = await checkEdgeRateLimit(clientIp);
-  if (!withinRateLimit) {
-    return jsonResponse({ ok: false, error: 'rate_limit_exceeded' }, 429);
+  const rawBurst = await incrementWindowCounter('orders_raw_ip', clientIp, 600);
+  if (rawBurst > 30) {
+    return jsonNoStore({ ok: false, error: 'rate_limit_exceeded' }, 429);
   }
 
   let body: Record<string, unknown>;
   try {
     const rawText = await request.text();
     if (rawText.length > 2_500_000) {
-      return jsonResponse({ ok: false, error: 'payload_too_large' }, 413);
+      return jsonNoStore({ ok: false, error: 'payload_too_large' }, 413);
     }
     const parsed = JSON.parse(rawText);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
+      return jsonNoStore({ ok: false, error: 'invalid_json' }, 400);
     }
     body = parsed as Record<string, unknown>;
   } catch {
-    return jsonResponse({ ok: false, error: 'invalid_json' }, 400);
+    return jsonNoStore({ ok: false, error: 'invalid_json' }, 400);
   }
 
-  // Verify Turnstile token if enabled via Cloudflare Pages secret
-  const turnstileToken = clampString(body.turnstileToken, 2048);
-  const turnstileOk = await verifyTurnstileIfConfigured(
-    env.TURNSTILE_SECRET_KEY,
-    turnstileToken,
-    clientIp
-  );
-  if (!turnstileOk) {
-    return jsonResponse({ ok: false, error: 'human_verification_failed' }, 403);
-  }
-
-  if (body.acceptedTerms !== true) {
-    return jsonResponse({ ok: false, error: 'terms_acceptance_required' }, 400);
+  // Invisible offscreen honeypot trap (empty for real humans, populated by form-scraping bots)
+  const studioRefToken = clampString(body.studioRefToken, 120);
+  if (studioRefToken) {
+    return jsonNoStore({ ok: false, error: 'shield_verification_failed' }, 403);
   }
 
   const clientInput = (body.client && typeof body.client === 'object'
@@ -168,20 +122,84 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   const clientName = clampString(clientInput.name, ORDER_INPUT_LIMITS.clientName);
   const clientEmail = clampString(clientInput.email, ORDER_INPUT_LIMITS.clientEmail);
+  const rawInvoiceId = clampString(body.invoiceId, 40).toUpperCase();
+
+  // Verify invisible HMAC-signed proof-of-work shield (or active legacy Turnstile token during rollout)
+  const challengeToken = clampString(body.challengeToken, 2048);
+  const powNonce = clampString(body.powNonce, 64);
+  const legacyTurnstileToken = clampString(body.turnstileToken, 2048);
+
+  let challengeNonceForUpstream = '';
+
+  if (challengeToken) {
+    const verified = await verifyChallengeToken(env, challengeToken);
+    if (!verified.ok) {
+      const status = verified.error === 'shield_not_configured' ? 503 : 403;
+      return jsonNoStore({ ok: false, error: verified.error }, status);
+    }
+
+    if (await isNonceBurned(verified.payload.n)) {
+      return jsonNoStore({ ok: false, error: 'challenge_replay' }, 403);
+    }
+
+    if (!powNonce || !rawInvoiceId || !clientEmail) {
+      return jsonNoStore({ ok: false, error: 'challenge_pow_invalid' }, 403);
+    }
+
+    const powDigest = await sha256HexEdge(
+      buildPowChallengeInput(challengeToken, rawInvoiceId, clientEmail, powNonce)
+    );
+    if (!hasLeadingZeroBits(powDigest, verified.payload.d)) {
+      return jsonNoStore({ ok: false, error: 'challenge_pow_invalid' }, 403);
+    }
+
+    challengeNonceForUpstream = verified.payload.n;
+    await markNonceBurned(verified.payload.n);
+  } else if (legacyTurnstileToken && env.TURNSTILE_SECRET_KEY) {
+    const legacyOk = await verifyLegacyTurnstile(
+      env.TURNSTILE_SECRET_KEY,
+      legacyTurnstileToken,
+      clientIp
+    );
+    if (!legacyOk) {
+      return jsonNoStore({ ok: false, error: 'shield_verification_failed' }, 403);
+    }
+  } else {
+    return jsonNoStore({ ok: false, error: 'shield_verification_failed' }, 403);
+  }
+
+  if (body.acceptedTerms !== true) {
+    return jsonNoStore({ ok: false, error: 'terms_acceptance_required' }, 400);
+  }
+
   const companyName = clampString(clientInput.company, ORDER_INPUT_LIMITS.companyName);
   const vatOrTaxId = clampString(clientInput.vatOrTaxId, ORDER_INPUT_LIMITS.vatOrTaxId);
 
   if (clientName.length < 2) {
-    return jsonResponse({ ok: false, error: 'invalid_client_name' }, 400);
+    return jsonNoStore({ ok: false, error: 'invalid_client_name' }, 400);
   }
   if (!isValidSingleEmail(clientEmail)) {
-    return jsonResponse({ ok: false, error: 'invalid_client_email' }, 400);
+    return jsonNoStore({ ok: false, error: 'invalid_client_email' }, 400);
+  }
+  if (isDisposableEmailDomain(clientEmail)) {
+    return jsonNoStore({ ok: false, error: 'disposable_email_not_allowed' }, 400);
   }
 
   const projectTitle = clampString(projectInput.title, ORDER_INPUT_LIMITS.projectTitle);
   const deliveryDate = clampString(projectInput.deliveryDate, 20);
   if (projectTitle.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)) {
-    return jsonResponse({ ok: false, error: 'invalid_project_details' }, 400);
+    return jsonNoStore({ ok: false, error: 'invalid_project_details' }, 400);
+  }
+
+  // Commercial-safe edge rate limits applied after challenge verification
+  const verifiedIpCount = await incrementWindowCounter('orders_verified_ip', clientIp, 600);
+  if (verifiedIpCount > 15) {
+    return jsonNoStore({ ok: false, error: 'rate_limit_exceeded' }, 429);
+  }
+  const emailHash = (await sha256HexEdge(clientEmail.toLowerCase())).slice(0, 24);
+  const emailCount = await incrementWindowCounter('orders_email', emailHash, 3600);
+  if (emailCount > 12) {
+    return jsonNoStore({ ok: false, error: 'rate_limit_exceeded' }, 429);
   }
 
   const categoryIdRaw = clampString(projectInput.categoryId, 24);
@@ -224,10 +242,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const referenceUrl = clampString(projectInput.referenceUrl, ORDER_INPUT_LIMITS.referenceUrl);
 
   if (!isValidHttpUrl(referenceUrl)) {
-    return jsonResponse({ ok: false, error: 'invalid_reference_url' }, 400);
+    return jsonNoStore({ ok: false, error: 'invalid_reference_url' }, 400);
   }
 
-  // Server-authoritative metrics & pricing recalculation (never trust client price!)
   const metrics = parseScriptMetrics(scriptText, categoryId);
   const authoritativeWordCount = Math.max(requestedWordCount || 0, metrics.wordCount);
   const serverQuote = calculateOrderQuote({
@@ -239,7 +256,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     addons: validAddons,
   });
 
-  const rawInvoiceId = clampString(body.invoiceId, 40).toUpperCase();
   const invoiceId = /^INV-SCR-\d{6}-[A-Z0-9]{4,10}$/.test(rawInvoiceId)
     ? rawInvoiceId
     : `INV-SCR-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${crypto
@@ -249,14 +265,14 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   const issueDate = clampString(body.issueDate, 40) || new Date().toISOString().slice(0, 10);
 
-  let pdfBase64 = typeof body.pdfBase64 === 'string' ? body.pdfBase64.trim() : '';
+  const pdfBase64 = typeof body.pdfBase64 === 'string' ? body.pdfBase64.trim() : '';
   let fileName = clampString(body.fileName, 100).replace(/[^A-Za-z0-9._-]/g, '_');
   if (!/^INV-SCR-[A-Z0-9_-]+\.pdf$/i.test(fileName)) {
     fileName = `${invoiceId}.pdf`;
   }
   if (pdfBase64) {
     if (!isValidPdfBase64(pdfBase64)) {
-      return jsonResponse({ ok: false, error: 'invalid_pdf_attachment' }, 400);
+      return jsonNoStore({ ok: false, error: 'invalid_pdf_attachment' }, 400);
     }
   } else {
     fileName = '';
@@ -282,9 +298,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     ? '12–24 hours Express'
     : serverQuote.category.defaultTurnaround;
 
-  // Escape Google Sheets formula characters on all untrusted cells
   const upstreamPayload = {
     secret: env.GAS_SHARED_SECRET || undefined,
+    challengeNonce: challengeNonceForUpstream || undefined,
     invoiceId: sanitizeSheetCell(invoiceId, 40),
     issueDate: sanitizeSheetCell(issueDate, 40),
     studioTotalUsd: serverQuote.studioTotalUsd,
@@ -314,7 +330,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   const targetUrl = env.GAS_WEBHOOK_URL;
   if (!targetUrl) {
-    return jsonResponse({ ok: false, error: 'webhook_not_configured' }, 503);
+    return jsonNoStore({ ok: false, error: 'webhook_not_configured' }, 503);
   }
   try {
     const upstreamRes = await fetch(targetUrl, {
@@ -324,7 +340,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     });
 
     if (!upstreamRes.ok) {
-      return jsonResponse({ ok: false, error: 'upstream_webhook_error' }, 502);
+      return jsonNoStore({ ok: false, error: 'upstream_webhook_error' }, 502);
     }
 
     let upstreamJson: { ok?: boolean } | null = null;
@@ -335,20 +351,20 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     }
 
     if (upstreamJson && upstreamJson.ok === false) {
-      return jsonResponse({ ok: false, error: 'upstream_rejected' }, 502);
+      return jsonNoStore({ ok: false, error: 'upstream_rejected' }, 502);
     }
 
-    return jsonResponse({
+    return jsonNoStore({
       ok: true,
       invoiceId,
       studioTotalUsd: serverQuote.studioTotalUsd,
       billedWords: serverQuote.billedWords,
     });
   } catch {
-    return jsonResponse({ ok: false, error: 'upstream_network_error' }, 502);
+    return jsonNoStore({ ok: false, error: 'upstream_network_error' }, 502);
   }
 }
 
 export async function onRequestGet(): Promise<Response> {
-  return jsonResponse({ ok: false, error: 'method_not_allowed' }, 405);
+  return jsonNoStore({ ok: false, error: 'method_not_allowed' }, 405);
 }

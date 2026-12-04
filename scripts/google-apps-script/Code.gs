@@ -138,106 +138,132 @@ function doPost(e) {
     }
 
     const invoiceId = sanitizeSheetCell_(data.invoiceId || '', 40);
-    const totalUsd = Number(data.studioTotalUsd || 0);
-    if (!Number.isFinite(totalUsd) || totalUsd < 0 || totalUsd > 100000) {
-      return jsonOut_({ ok: false, error: 'invalid_total' });
+    const nonceRaw = sanitizeSheetCell_(data.challengeNonce || invoiceId, 80);
+    const dedupKey = 'used_req_' + nonceRaw.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(8000)) {
+      return jsonOut_({ ok: false, error: 'server_busy' });
     }
-
-    const attachments = [];
-    if (data.pdfBase64) {
-      const pdfBytes = Utilities.base64Decode(String(data.pdfBase64));
-      if (!isValidPdfBytes_(pdfBytes)) {
-        return jsonOut_({ ok: false, error: 'invalid_pdf_attachment' });
+    try {
+      const reqCache = CacheService.getScriptCache();
+      if (nonceRaw && reqCache.get(dedupKey)) {
+        return jsonOut_({ ok: false, error: 'duplicate_submission' });
       }
-      const safeName = sanitizePdfFilename_(data.fileName, invoiceId);
-      attachments.push(Utilities.newBlob(pdfBytes, 'application/pdf', safeName));
-    }
+      if (nonceRaw) {
+        reqCache.put(dedupKey, '1', 21600);
+      }
 
-    const sheet = getOrCreateOrdersSheet_();
-    sheet.appendRow([
-      new Date().toISOString(),
-      invoiceId,
-      sanitizeSheetCell_(data.issueDate || '', 40),
-      totalUsd,
-      sanitizeSheetCell_(client.name || '', 120),
-      sanitizeSheetCell_(clientEmail, 160),
-      sanitizeSheetCell_(client.company || '', 140),
-      sanitizeSheetCell_(client.vatOrTaxId || '', 64),
-      sanitizeSheetCell_(project.title || '', 140),
-      sanitizeSheetCell_(project.category || '', 80),
-      sanitizeSheetCell_(project.audienceSize || '', 120),
-      Number(project.billedWords || 0),
-      Number(project.tracks || 1),
-      sanitizeSheetCell_(project.turnaround || '', 60),
-      sanitizeSheetCell_(project.deliveryDate || '', 24),
-      'AWAITING PAYMENT · SEND CONTRA LINK',
-      sanitizeSheetCell_(data.briefText || '', 45000),
-    ]);
+      const totalUsd = Number(data.studioTotalUsd || 0);
+      if (!Number.isFinite(totalUsd) || totalUsd < 0 || totalUsd > 100000) {
+        return jsonOut_({ ok: false, error: 'invalid_total' });
+      }
 
-    const cleanProjectTitle = String(project.title || 'Project').replace(/[\r\n]/g, ' ').slice(0, 120);
-    const cleanClientName = String(client.name || 'Client').replace(/[\r\n]/g, ' ').slice(0, 100);
+      const attachments = [];
+      if (data.pdfBase64) {
+        const pdfBytes = Utilities.base64Decode(String(data.pdfBase64));
+        if (!isValidPdfBytes_(pdfBytes)) {
+          return jsonOut_({ ok: false, error: 'invalid_pdf_attachment' });
+        }
+        const safeName = sanitizePdfFilename_(data.fileName, invoiceId);
+        attachments.push(Utilities.newBlob(pdfBytes, 'application/pdf', safeName));
+      }
 
-    const subject =
-      '[NEW VOICE ORDER] ' +
-      invoiceId +
-      ' · $' +
-      totalUsd +
-      ' — ' +
-      cleanProjectTitle;
+      const sheet = getOrCreateOrdersSheet_();
+      sheet.appendRow([
+        new Date().toISOString(),
+        invoiceId,
+        sanitizeSheetCell_(data.issueDate || '', 40),
+        totalUsd,
+        sanitizeSheetCell_(client.name || '', 120),
+        sanitizeSheetCell_(clientEmail, 160),
+        sanitizeSheetCell_(client.company || '', 140),
+        sanitizeSheetCell_(client.vatOrTaxId || '', 64),
+        sanitizeSheetCell_(project.title || '', 140),
+        sanitizeSheetCell_(project.category || '', 80),
+        sanitizeSheetCell_(project.audienceSize || '', 120),
+        Number(project.billedWords || 0),
+        Number(project.tracks || 1),
+        sanitizeSheetCell_(project.turnaround || '', 60),
+        sanitizeSheetCell_(project.deliveryDate || '', 24),
+        'AWAITING PAYMENT · SEND CONTRA LINK',
+        sanitizeSheetCell_(data.briefText || '', 45000),
+      ]);
 
-    const studioBody = [
-      'New signed voiceover commission received from Scripten Studio Order Builder.',
-      '',
-      'Invoice Ref: ' + invoiceId,
-      'Studio Net Total: $' + totalUsd + ' USD',
-      'Client: ' + cleanClientName + ' <' + clientEmail + '>',
-      'Company: ' + (client.company || 'Independent Client'),
-      'Target Delivery: ' + (project.deliveryDate || '') + ' (' + (project.turnaround || '') + ')',
-      '',
-      'NEXT ACTION:',
-      '1. Generate Contra payment link / custom offer for $' + totalUsd + ' USD.',
-      '2. Reply directly to ' + clientEmail + ' with the payment link.',
-      '',
-      '--- FULL BRIEF ---',
-      String(data.briefText || '').slice(0, 45000),
-    ].join('\n');
+      const cleanProjectTitle = String(project.title || 'Project').replace(/[\r\n]/g, ' ').slice(0, 120);
+      const cleanClientName = String(client.name || 'Client').replace(/[\r\n]/g, ' ').slice(0, 100);
 
-    MailApp.sendEmail({
-      to: STUDIO_NOTIFICATION_EMAIL,
-      replyTo: clientEmail,
-      subject: subject,
-      body: studioBody,
-      attachments: attachments,
-    });
+      const subject =
+        '[NEW VOICE ORDER] ' +
+        invoiceId +
+        ' · $' +
+        totalUsd +
+        ' — ' +
+        cleanProjectTitle;
 
-    if (SEND_CLIENT_RECEIPT_EMAIL && canSendClientReceiptToday_()) {
-      const clientBody = [
-        'Hi ' + cleanClientName + ',',
+      const studioBody = [
+        'New signed voiceover commission received from Scripten Studio Order Builder.',
         '',
-        'Thank you for booking with Vellex / Scripten Studio. Your booking brief (' + invoiceId + ') is logged.',
-        '',
-        'Project: ' + cleanProjectTitle,
+        'Invoice Ref: ' + invoiceId,
         'Studio Net Total: $' + totalUsd + ' USD',
-        'Target Delivery: ' + (project.deliveryDate || ''),
+        'Client: ' + cleanClientName + ' <' + clientEmail + '>',
+        'Company: ' + (client.company || 'Independent Client'),
+        'Target Delivery: ' + (project.deliveryDate || '') + ' (' + (project.turnaround || '') + ')',
         '',
-        'Your signed studio statement PDF is attached. We will send your secure Contra payment link directly to this email address shortly.',
+        'NEXT ACTION:',
+        '1. Generate Contra payment link / custom offer for $' + totalUsd + ' USD.',
+        '2. Reply directly to ' + clientEmail + ' with the payment link.',
         '',
-        'Best regards,',
-        'Vellex · Scripten Studio',
-        'https://contra.com/scripten',
+        '--- FULL BRIEF ---',
+        String(data.briefText || '').slice(0, 45000),
       ].join('\n');
 
       MailApp.sendEmail({
-        to: clientEmail,
-        replyTo: STUDIO_NOTIFICATION_EMAIL,
-        name: 'Scripten Studio',
-        subject: 'Booking Received · ' + invoiceId + ' — Vellex / Scripten Studio',
-        body: clientBody,
+        to: STUDIO_NOTIFICATION_EMAIL,
+        replyTo: clientEmail,
+        subject: subject,
+        body: studioBody,
         attachments: attachments,
       });
-    }
 
-    return jsonOut_({ ok: true, invoiceId: invoiceId });
+      if (
+        SEND_CLIENT_RECEIPT_EMAIL &&
+        MailApp.getRemainingDailyQuota() > 20 &&
+        canSendClientReceiptToday_()
+      ) {
+        try {
+          const clientBody = [
+            'Hi ' + cleanClientName + ',',
+            '',
+            'Thank you for booking with Vellex / Scripten Studio. Your booking brief (' + invoiceId + ') is logged.',
+            '',
+            'Project: ' + cleanProjectTitle,
+            'Studio Net Total: $' + totalUsd + ' USD',
+            'Target Delivery: ' + (project.deliveryDate || ''),
+            '',
+            'Your signed studio statement PDF is attached. We will send your secure Contra payment link directly to this email address shortly.',
+            '',
+            'Best regards,',
+            'Vellex · Scripten Studio',
+            'https://contra.com/scripten',
+          ].join('\n');
+
+          MailApp.sendEmail({
+            to: clientEmail,
+            replyTo: STUDIO_NOTIFICATION_EMAIL,
+            name: 'Scripten Studio',
+            subject: 'Booking Received · ' + invoiceId + ' — Vellex / Scripten Studio',
+            body: clientBody,
+            attachments: attachments,
+          });
+        } catch (ignoreClientEmailErr) {
+          // Never allow optional client receipt failures to roll back a confirmed studio order
+        }
+      }
+
+      return jsonOut_({ ok: true, invoiceId: invoiceId });
+    } finally {
+      lock.releaseLock();
+    }
   } catch (err) {
     return jsonOut_({ ok: false, error: 'server_error' });
   }
