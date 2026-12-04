@@ -20,17 +20,18 @@ import {
   calculateOrderQuote,
   DELIVERABLE_FORMATS,
   FESTIVAL_AUDIENCE_TIERS,
+  FESTIVAL_INCLUDED_WORDS_PER_EXTRA_TRACK,
   getMinDeliveryDateIso,
+  isRushEligible,
   isValidDeliveryDateIso,
   isValidHttpUrl,
   isValidSingleEmail,
   LEGAL_CLAUSES,
+  normalizeUsageIdForCategory,
   ORDER_INPUT_LIMITS,
   parseScriptMetrics,
   RIGHTS_POLICY_POINTS,
   SERVICE_CATEGORIES,
-  STUDIO_ADDONS,
-  USAGE_RIGHTS_TIERS,
   VOCAL_TONES,
   type AddonId,
   type DeliverableFormatId,
@@ -67,23 +68,30 @@ const WORKFLOW_STEPS: { idx: WorkflowStepIndex; label: string }[] = [
   { idx: 4, label: 'Confirm' },
 ];
 
-const FESTIVAL_CUT_OPTIONS: StudioSelectOption<string>[] = [
-  {
-    value: '1',
-    label: 'Single Continuous Track',
-    sublabel: 'One opener, DJ drop, trailer, or promo read',
-    badge: 'Included',
-  },
-  ...Array.from({ length: 9 }, (_, i) => {
-    const count = i + 2;
-    return {
-      value: String(count),
-      label: `${count} Separate Stage Tracks`,
-      sublabel: 'Individually labeled WAV files per artist or stage (Free)',
+function buildFestivalCutOptions(
+  baseWords: number,
+  extraTrackPriceUsd: number
+): StudioSelectOption<string>[] {
+  return [
+    {
+      value: '1',
+      label: 'Single Continuous Track',
+      sublabel: `One opener, DJ drop, trailer, or promo read (${baseWords}w pool)`,
       badge: 'Included',
-    };
-  }),
-];
+    },
+    ...Array.from({ length: 19 }, (_, i) => {
+      const count = i + 2;
+      const extraCost = (count - 1) * extraTrackPriceUsd;
+      const poolWords = baseWords + (count - 1) * FESTIVAL_INCLUDED_WORDS_PER_EXTRA_TRACK;
+      return {
+        value: String(count),
+        label: `${count} Separate Stage Tracks`,
+        sublabel: `+$${extraTrackPriceUsd}/extra cue-named WAV · ${poolWords}w pooled script`,
+        badge: `+$${extraCost}`,
+      };
+    }),
+  ];
+}
 
 function generateInvoiceRef(): string {
   const d = new Date();
@@ -242,8 +250,8 @@ export function ServiceOrderStudio() {
     useState<FestivalAudienceId>('festival_3k_7k');
   const [toneId, setToneId] = useState<VocalToneId>('commercial_confident');
   const [formatId, setFormatId] = useState<DeliverableFormatId>('wav_mp3_both');
-  const [wordCount, setWordCount] = useState<number>(100);
-  const [wordCountInput, setWordCountInput] = useState<string>('100');
+  const [wordCount, setWordCount] = useState<number>(150);
+  const [wordCountInput, setWordCountInput] = useState<string>('150');
   const [festivalTrackCount, setFestivalTrackCount] = useState<number>(1);
   const [projectTitle, setProjectTitle] = useState('');
 
@@ -253,7 +261,7 @@ export function ServiceOrderStudio() {
   const [referenceUrl, setReferenceUrl] = useState('');
 
   // Step 3: Licensing & Extras
-  const [usageId, setUsageId] = useState<UsageRightsId>('commercial');
+  const [usageId, setUsageId] = useState<UsageRightsId>('standard');
   const [addons, setAddons] = useState<AddonId[]>([]);
 
   // Step 4: Client Details, Mandatory Date & Interactive E-Signature
@@ -269,6 +277,7 @@ export function ServiceOrderStudio() {
   const [formError, setFormError] = useState<string | null>(null);
   const [historyClearedNotice, setHistoryClearedNotice] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isGeneratingEstimate, setIsGeneratingEstimate] = useState(false);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [invoiceViewMode, setInvoiceViewMode] = useState<'sheet' | 'pdf'>('sheet');
   const [dispatchStatus, setDispatchStatus] = useState<OrderDispatchStatus>('syncing');
@@ -298,6 +307,8 @@ export function ServiceOrderStudio() {
       scriptExcerpt: string;
       pronunciationNotes: string;
       studioTotalUsd: number;
+      contraFeeLowUsd: number;
+      contraFeeHighUsd: number;
       estTotalWithContraLowUsd: number;
       estTotalWithContraHighUsd: number;
       billedWords: number;
@@ -398,9 +409,19 @@ export function ServiceOrderStudio() {
   const selectedFormat =
     DELIVERABLE_FORMATS.find((f) => f.id === formatId) ?? DELIVERABLE_FORMATS[0];
 
+  const festivalCutOptions = useMemo(() => {
+    const tier =
+      FESTIVAL_AUDIENCE_TIERS.find((a) => a.id === festivalAudienceId) ??
+      FESTIVAL_AUDIENCE_TIERS[1];
+    return buildFestivalCutOptions(quote.category.baseWords, tier.extraTrackPriceUsd);
+  }, [festivalAudienceId, quote.category.baseWords]);
+
   const syncWordCountValue = (nextVal: number) => {
     setWordCount(nextVal);
     setWordCountInput(String(nextVal));
+    if (!isRushEligible(nextVal)) {
+      setAddons((prev) => (prev.includes('rush_24h') ? prev.filter((x) => x !== 'rush_24h') : prev));
+    }
   };
 
   const focusLockedCockpit = () => {
@@ -472,7 +493,13 @@ export function ServiceOrderStudio() {
 
   const stepCompleted: Record<WorkflowStepIndex, boolean> = useMemo(() => {
     const emailValid = isValidSingleEmail(clientEmail) && !isDisposableEmailDomain(clientEmail);
-    const dateValid = isValidDeliveryDateIso(deliveryDate, addons.includes('rush_24h'));
+    const dateValid = isValidDeliveryDateIso(
+      deliveryDate,
+      addons.includes('rush_24h'),
+      Date.now(),
+      0,
+      quote.billedWords
+    );
     return {
       0: Boolean(projectTitle.trim()),
       1:
@@ -493,6 +520,7 @@ export function ServiceOrderStudio() {
     clientEmail,
     deliveryDate,
     addons,
+    quote.billedWords,
     clientSignatureDataUrl,
     acceptedTerms,
     generatedInvoice,
@@ -503,29 +531,30 @@ export function ServiceOrderStudio() {
     setCategoryId(nextCat);
     const spec = SERVICE_CATEGORIES.find((c) => c.id === nextCat) ?? SERVICE_CATEGORIES[0];
     syncWordCountValue(Math.max(spec.baseWords, metrics.wordCount || spec.baseWords));
+    setUsageId((prev) => normalizeUsageIdForCategory(nextCat, prev));
     if (nextCat === 'ads') {
       setToneId('commercial_confident');
-      if (usageId === 'standard') setUsageId('commercial');
+      setFestivalTrackCount(1);
     } else if (nextCat === 'festivals') {
       setToneId('festival_hype');
       setAddons((prev) => prev.filter((x) => x !== 'split_files'));
-      if (usageId === 'commercial') setUsageId('standard');
     } else {
       setToneId('documentary_deep');
       setFestivalTrackCount(1);
-      if (usageId === 'standard') setUsageId('commercial');
     }
   };
 
   const toggleAddon = (id: AddonId) => {
+    if (id === 'rush_24h' && !quote.rushEligible) return;
     setAddons((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id);
-      const next =
-        id === 'music_bed_mix'
-          ? prev.filter((x) => x !== 'music_sound_mix')
-          : id === 'music_sound_mix'
-            ? prev.filter((x) => x !== 'music_bed_mix')
-            : prev;
+      const isMixTier =
+        id === 'music_bed_mix' || id === 'sfx_impact_mix' || id === 'music_sound_mix';
+      const next = isMixTier
+        ? prev.filter(
+            (x) => x !== 'music_bed_mix' && x !== 'sfx_impact_mix' && x !== 'music_sound_mix'
+          )
+        : prev;
       return [...next, id];
     });
   };
@@ -610,12 +639,14 @@ export function ServiceOrderStudio() {
       requestAnimationFrame(() => deliveryDateRef.current?.focus());
       return 'Target Delivery Date is required — please pick a date.';
     }
-    const hasRush = addons.includes('rush_24h');
-    if (!isValidDeliveryDateIso(deliveryDate, hasRush)) {
+    const hasRush = addons.includes('rush_24h') && quote.rushEligible;
+    if (!isValidDeliveryDateIso(deliveryDate, hasRush, Date.now(), 0, quote.billedWords)) {
       requestAnimationFrame(() => deliveryDateRef.current?.focus());
       return hasRush
-        ? 'Express Priority (12–24h) requires a delivery date starting tomorrow or later.'
-        : 'Standard 48h delivery starts at least 2 days out — choose a later date or enable Express Priority in Rights.';
+        ? '24h Priority Rush requires a delivery date starting tomorrow or later.'
+        : `${quote.standardTurnaroundLabel} requires at least ${quote.standardLeadDays} days lead time — pick a later date${
+            quote.rushEligible ? ' or enable 24h Priority Rush in Rights' : ''
+          }.`;
     }
     if (!clientSignatureDataUrl) {
       return 'Please draw or type your signature before generating the booking PDF.';
@@ -633,6 +664,48 @@ export function ServiceOrderStudio() {
     const res = await dispatchProtectedOrder(lastApiPayload, studioRefToken);
     setDispatchStatus(res.ok ? 'confirmed' : 'fallback');
     setDispatchErrorCode(res.ok ? null : res.error || 'sync_unavailable');
+  };
+
+  const handleDownloadQuickEstimate = async () => {
+    setFormError(null);
+    setIsGeneratingEstimate(true);
+    try {
+      const estimateId = generateInvoiceRef().replace('INV-', 'EST-');
+      const issueDate = formatIssueDate();
+      const { generateStudioInvoicePdf } = await import('../utils/invoicePdf');
+      const bytes = await generateStudioInvoicePdf({
+        invoiceId: estimateId,
+        issueDate,
+        clientName: clientName.trim(),
+        companyName: companyName.trim(),
+        clientEmail: clientEmail.trim(),
+        vatOrTaxId: vatOrTaxId.trim(),
+        clientSignatureDataUrl: null,
+        isEstimateOnly: true,
+        projectTitle: projectTitle.trim() || 'Session Quote Estimate',
+        deliveryDate: deliveryDate.trim(),
+        toneLabel: selectedTone.label,
+        formatLabel: selectedFormat.label,
+        scriptText,
+        pronunciationNotes,
+        referenceUrl,
+        quote,
+        metrics,
+      });
+      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+      const pdfUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = pdfUrl;
+      a.download = `Scripten-Quote-Estimate-${estimateId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 4000);
+    } catch {
+      setFormError('Could not prepare estimate PDF in browser.');
+    } finally {
+      setIsGeneratingEstimate(false);
+    }
   };
 
   const handleOrderAndInvoice = async () => {
@@ -676,7 +749,10 @@ export function ServiceOrderStudio() {
     try {
       const invoiceId = generateInvoiceRef();
       const issueDate = formatIssueDate();
-      const turnaroundShort = addons.includes('rush_24h') ? '12–24h Express' : '48h Standard';
+      const turnaroundShort =
+        addons.includes('rush_24h') && finalQuote.rushEligible
+          ? '24h Priority Rush'
+          : finalQuote.standardTurnaroundLabel;
       const audienceSummary = finalQuote.audienceTier
         ? finalQuote.audienceTier.label.split('—')[0].trim()
         : null;
@@ -806,6 +882,8 @@ export function ServiceOrderStudio() {
           scriptExcerpt: cleanScript.slice(0, 320) + (cleanScript.length > 320 ? ' [...]' : ''),
           pronunciationNotes: pronunciationNotes.trim(),
           studioTotalUsd: finalQuote.studioTotalUsd,
+          contraFeeLowUsd: finalQuote.contraFeeLowUsd,
+          contraFeeHighUsd: finalQuote.contraFeeHighUsd,
           estTotalWithContraLowUsd: finalQuote.estTotalWithContraLowUsd,
           estTotalWithContraHighUsd: finalQuote.estTotalWithContraHighUsd,
           billedWords: finalQuote.billedWords,
@@ -1136,7 +1214,7 @@ export function ServiceOrderStudio() {
                               badgeTone="green"
                               value={String(festivalTrackCount)}
                               onChange={(v) => setFestivalTrackCount(Number(v))}
-                              options={FESTIVAL_CUT_OPTIONS}
+                              options={festivalCutOptions}
                             />
                           </div>
                         )}
@@ -1190,7 +1268,13 @@ export function ServiceOrderStudio() {
                               Script Word Count
                             </span>
                             <span className="rounded-[2px] border border-emerald-500/35 bg-emerald-950/35 px-2 py-0.5 font-sans text-[11px] font-semibold tabular-nums text-emerald-300">
-                              {quote.billedWords} words (+${quote.category.extraWordPriceUsd} per {quote.category.extraWordBlock} words)
+                              {quote.billedWords} words (
+                              {quote.category.id === 'documentary'
+                                ? '+$18 per 100w · $15 >5k'
+                                : quote.category.id === 'festivals'
+                                  ? `${quote.includedWordsAllowance}w pool · +$15 per 100w over`
+                                  : `+$${quote.category.extraWordPriceUsd} per ${quote.category.extraWordBlock}w`}
+                              )
                             </span>
                           </div>
                           <div className="mt-2 flex items-center gap-2.5">
@@ -1333,9 +1417,9 @@ export function ServiceOrderStudio() {
                           label="Usage & Broadcast License"
                           required
                           badgeTone="white"
-                          value={usageId}
+                          value={quote.usageTier.id}
                           onChange={setUsageId}
-                          options={USAGE_RIGHTS_TIERS.map((u) => ({
+                          options={quote.availableUsageTiers.map((u) => ({
                             value: u.id,
                             label: u.label,
                             sublabel: u.sublabel,
@@ -1353,25 +1437,26 @@ export function ServiceOrderStudio() {
                             </span>
                           </div>
                           <div className="space-y-2">
-                            {STUDIO_ADDONS.filter(
-                              (addon) => !(categoryId === 'festivals' && addon.id === 'split_files')
-                            ).map((addon) => {
-                              const checked = addons.includes(addon.id);
+                            {quote.availableAddons.map((addon) => {
+                              const checked = addons.includes(addon.id) && !addon.disabled;
                               return (
                                 <label
                                   key={addon.id}
-                                  className={`flex min-h-[44px] cursor-pointer items-center justify-between gap-2.5 rounded-[2px] border px-3 py-2 transition-colors ${
-                                    checked
-                                      ? 'border-[#E61919] bg-[#240406]/55'
-                                      : 'border-white/12 bg-[#050506] hover:border-white/25'
+                                  className={`flex min-h-[44px] items-center justify-between gap-2.5 rounded-[2px] border px-3 py-2 transition-colors ${
+                                    addon.disabled
+                                      ? 'cursor-not-allowed border-white/8 bg-[#050506]/60 opacity-50'
+                                      : checked
+                                        ? 'cursor-pointer border-[#E61919] bg-[#240406]/55'
+                                        : 'cursor-pointer border-white/12 bg-[#050506] hover:border-white/25'
                                   }`}
                                 >
                                   <div className="flex items-start gap-2.5">
                                     <input
                                       type="checkbox"
                                       checked={checked}
+                                      disabled={addon.disabled}
                                       onChange={() => toggleAddon(addon.id)}
-                                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#E61919]"
+                                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#E61919] disabled:cursor-not-allowed"
                                     />
                                     <div className="min-w-0">
                                       <span className="block text-xs font-medium text-[#F4F1EE]">
@@ -1383,7 +1468,7 @@ export function ServiceOrderStudio() {
                                     </div>
                                   </div>
                                   <span className="shrink-0 font-sans text-xs font-semibold tabular-nums text-[#F4F1EE]">
-                                    +${addon.priceUsd}
+                                    {addon.disabledReason ? addon.disabledReason : `+$${addon.priceUsd}`}
                                   </span>
                                 </label>
                               );
@@ -1474,16 +1559,25 @@ export function ServiceOrderStudio() {
                             >
                               Delivery Date <span className="text-[#FF4D4D]">*</span>
                             </label>
-                            <input
-                              id="srv-deadline"
-                              ref={deliveryDateRef}
-                              type="date"
-                              required
-                              min={getMinDeliveryDateIso(addons.includes('rush_24h'))}
-                              value={deliveryDate}
-                              onChange={(e) => setDeliveryDate(e.target.value)}
-                              className="min-h-[38px] w-full rounded-[2px] border border-white/18 bg-[#050506] px-2.5 text-sm text-[#F4F1EE] [color-scheme:dark] focus:border-[#E61919] focus:outline-none sm:min-h-[44px] sm:px-3"
-                            />
+                              <input
+                                id="srv-deadline"
+                                ref={deliveryDateRef}
+                                type="date"
+                                required
+                                min={getMinDeliveryDateIso(
+                                  addons.includes('rush_24h') && quote.rushEligible,
+                                  Date.now(),
+                                  quote.billedWords
+                                )}
+                                value={deliveryDate}
+                                onChange={(e) => setDeliveryDate(e.target.value)}
+                                className="min-h-[38px] w-full rounded-[2px] border border-white/18 bg-[#050506] px-2.5 text-sm text-[#F4F1EE] [color-scheme:dark] focus:border-[#E61919] focus:outline-none sm:min-h-[44px] sm:px-3"
+                              />
+                              <span className="mt-1 block text-[10px] text-[#A89E9E]">
+                                {addons.includes('rush_24h') && quote.rushEligible
+                                  ? '24h Priority Rush active (earliest: tomorrow)'
+                                  : `${quote.standardTurnaroundLabel} · min ${quote.standardLeadDays}d lead`}
+                              </span>
                           </div>
 
                           <div className="grid grid-cols-2 gap-2">
@@ -1589,7 +1683,11 @@ export function ServiceOrderStudio() {
                               </div>
                             </div>
                             <span className="shrink-0 rounded-[2px] border border-white/15 px-2 py-0.5 text-[10px] font-medium text-[#A89E9E]">
-                              {deliveryDate ? `Due ${deliveryDate}` : quote.category.defaultTurnaround}
+                              {deliveryDate
+                                ? `Due ${deliveryDate}`
+                                : addons.includes('rush_24h') && quote.rushEligible
+                                  ? '24h Priority'
+                                  : quote.standardTurnaroundLabel}
                             </span>
                           </div>
 
@@ -1623,8 +1721,24 @@ export function ServiceOrderStudio() {
 
                           <div className="rounded-[2px] border border-[#E61919]/40 bg-[#1A0507]/70 px-3 py-2 text-[11px] leading-snug text-[#D8D0CE]">
                             Contra escrow checkout link + statement PDF sent to{' '}
-                            <strong className="text-[#F4F1EE]">{clientEmail || 'your email'}</strong> (approx. $25–$40 buyer fee at Contra checkout).
+                            <strong className="text-[#F4F1EE]">{clientEmail || 'your email'}</strong> (est.{' '}
+                            <strong className="text-[#FF4D4D]">
+                              ${quote.contraFeeLowUsd}–${quote.contraFeeHighUsd}
+                            </strong>{' '}
+                            Contra + card/SEPA checkout fee).
                           </div>
+
+                          <button
+                            type="button"
+                            disabled={isGeneratingEstimate}
+                            onClick={handleDownloadQuickEstimate}
+                            className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-[2px] border border-white/18 bg-[#050506] px-3 text-[11px] font-semibold uppercase tracking-wider text-[#D8D0CE] hover:border-[#E61919] hover:text-white disabled:opacity-60"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>
+                              {isGeneratingEstimate ? 'Rendering Estimate...' : 'Download Quick Quote PDF (No Dispatch)'}
+                            </span>
+                          </button>
                         </div>
 
                         {/* DESKTOP (lg+): Specs Review */}
@@ -1688,7 +1802,8 @@ export function ServiceOrderStudio() {
                                 Studio Net Total ({quote.lineItems.length} items)
                               </span>
                               <span className="text-[11px] text-[#A89E9E]">
-                                Est. Contra Checkout: ${quote.estTotalWithContraLowUsd}–${quote.estTotalWithContraHighUsd}
+                                Est. Contra Checkout (+${quote.contraFeeLowUsd}–${quote.contraFeeHighUsd}): $
+                                {quote.estTotalWithContraLowUsd}–${quote.estTotalWithContraHighUsd}
                               </span>
                             </div>
                             <PriceFigure amount={quote.studioTotalUsd} sizeClass="text-2xl" />
@@ -1809,9 +1924,13 @@ export function ServiceOrderStudio() {
                         <p className="text-sm font-medium text-[#F4F1EE]">Vellex · Scripten Studio</p>
                       </div>
                     </div>
-                    <span className="rounded-[2px] border border-white/15 px-2 py-1 text-[10px] uppercase tracking-wider text-[#A89E9E]">
-                      {deliveryDate ? `Due ${deliveryDate}` : quote.category.defaultTurnaround}
-                    </span>
+                            <span className="rounded-[2px] border border-white/15 px-2 py-1 text-[10px] uppercase tracking-wider text-[#A89E9E]">
+                              {deliveryDate
+                                ? `Due ${deliveryDate}`
+                                : addons.includes('rush_24h') && quote.rushEligible
+                                  ? '24h Priority'
+                                  : quote.standardTurnaroundLabel}
+                            </span>
                   </div>
 
                   <ul className="studio-scroll -mr-1.5 mt-3 divide-y divide-white/8 text-xs lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3.5">
@@ -1841,7 +1960,11 @@ export function ServiceOrderStudio() {
                       </span>
                       <span className="text-[11px] text-[#A89E9E]">
                         Up to {quote.billedWords} words
-                        {categoryId === 'festivals' ? ` · ${quote.festivalTrackCount} tracks` : ''}
+                        {categoryId === 'festivals'
+                          ? ` · ${quote.festivalTrackCount} ${
+                              quote.festivalTrackCount === 1 ? 'track' : 'tracks'
+                            }`
+                          : ''}
                       </span>
                     </div>
                     <PriceFigure amount={quote.studioTotalUsd} sizeClass="text-4xl" />
@@ -1852,8 +1975,15 @@ export function ServiceOrderStudio() {
                       Contra Settlement Note
                     </p>
                     <p className="mt-1.5 text-[#D8D0CE]">
-                      Your Contra escrow checkout link and signed PDF are emailed once logged (approx.{' '}
-                      <strong className="text-[#FF4D4D]">$25–$40 USD</strong> platform fee added by Contra at checkout).
+                      Contra escrow link &amp; PDF emailed once logged (est.{' '}
+                      <strong className="text-[#FF4D4D]">
+                        ${quote.contraFeeLowUsd}–${quote.contraFeeHighUsd} USD
+                      </strong>{' '}
+                      Contra platform &amp; SEPA/card fee · est.{' '}
+                      <strong className="text-white">
+                        ${quote.estTotalWithContraLowUsd}–${quote.estTotalWithContraHighUsd}
+                      </strong>{' '}
+                      total).
                     </p>
                   </div>
 
@@ -1870,6 +2000,20 @@ export function ServiceOrderStudio() {
                         : isInvoiceStale
                           ? 'Update Booking & PDF'
                           : 'Confirm Booking & PDF'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isGeneratingEstimate}
+                    onClick={handleDownloadQuickEstimate}
+                    className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-[2px] border border-white/18 bg-[#050506] px-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D8D0CE] transition-colors hover:border-[#E61919] hover:text-white disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>
+                      {isGeneratingEstimate
+                        ? 'Rendering Quote PDF...'
+                        : 'Download Quick Estimate PDF (No Dispatch)'}
                     </span>
                   </button>
                 </div>
@@ -2164,7 +2308,7 @@ export function ServiceOrderStudio() {
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                               <div className="border border-[#C41414] bg-[#FDF4F4] p-2.5 text-[10.5px] leading-snug text-[#2B1B1B]">
                                 <span className="block font-bold uppercase text-[#C41414]">
-                                  Est. Contra Checkout (+$25–$40)
+                                  Est. Contra Fee (+${generatedInvoice.snapshot.contraFeeLowUsd}–${generatedInvoice.snapshot.contraFeeHighUsd})
                                 </span>
                                 <span>
                                   Est. buyer checkout:{' '}

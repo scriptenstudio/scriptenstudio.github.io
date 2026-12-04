@@ -1,4 +1,5 @@
 import {
+  ALL_VALID_ADDON_IDS,
   buildProductionBriefText,
   calculateOrderQuote,
   clampString,
@@ -154,29 +155,13 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const addonsInput = Array.isArray(projectInput.addons) ? projectInput.addons : [];
   const validAddons: AddonId[] = addonsInput
     .map((id) => clampString(id, 32) as AddonId)
-    .filter((id) =>
-      ['rush_24h', 'music_bed_mix', 'music_sound_mix', 'video_sync', 'split_files'].includes(id)
-    );
+    .filter((id): id is AddonId => (ALL_VALID_ADDON_IDS as readonly string[]).includes(id));
   const hasExpressRush = validAddons.includes('rush_24h');
 
   const projectTitle = clampString(projectInput.title, ORDER_INPUT_LIMITS.projectTitle);
   const deliveryDate = clampString(projectInput.deliveryDate, 20);
   if (projectTitle.length < 2) {
     return jsonNoStore({ ok: false, error: 'invalid_project_details' }, 400);
-  }
-  if (!isValidDeliveryDateIso(deliveryDate, hasExpressRush, Date.now(), 14)) {
-    return jsonNoStore({ ok: false, error: 'invalid_delivery_date' }, 400);
-  }
-
-  // Commercial-safe edge rate limits applied strictly after PoW + schema validation
-  const verifiedIpCount = await incrementWindowCounter('orders_verified_ip', clientIp, 600);
-  if (verifiedIpCount > 15) {
-    return jsonNoStore({ ok: false, error: 'rate_limit_exceeded' }, 429);
-  }
-  const emailHash = (await sha256HexEdge(clientEmail.toLowerCase())).slice(0, 24);
-  const emailCount = await incrementWindowCounter('orders_email', emailHash, 3600);
-  if (emailCount > 12) {
-    return jsonNoStore({ ok: false, error: 'rate_limit_exceeded' }, 429);
   }
 
   const categoryIdRaw = clampString(projectInput.categoryId, 24);
@@ -194,7 +179,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   const usageRaw = clampString(projectInput.usageId, 24);
   const usageId: UsageRightsId =
-    usageRaw === 'standard' || usageRaw === 'broadcast' ? usageRaw : 'commercial';
+    usageRaw === 'commercial' || usageRaw === 'paid_3m' || usageRaw === 'broadcast'
+      ? usageRaw
+      : 'standard';
 
   const toneRaw = clampString(projectInput.toneId, 32) as VocalToneId;
   const toneSpec = VOCAL_TONES.find((t) => t.id === toneRaw) ?? VOCAL_TONES[0];
@@ -202,7 +189,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const formatRaw = clampString(projectInput.formatId, 32) as DeliverableFormatId;
   const formatSpec = DELIVERABLE_FORMATS.find((f) => f.id === formatRaw) ?? DELIVERABLE_FORMATS[0];
 
-  // Reject Infinity / NaN poisoning on billedWords strictly before pricing calculation
+  // Reject Infinity / NaN poisoning on billedWords strictly before pricing & SLA calculation
   const rawRequestedWords = projectInput.billedWords;
   const parsedRequestedWords =
     rawRequestedWords === undefined || rawRequestedWords === null ? 0 : Number(rawRequestedWords);
@@ -227,6 +214,22 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   const metrics = parseScriptMetrics(scriptText, categoryId);
   const authoritativeWordCount = Math.max(safeRequestedWords, metrics.wordCount);
+
+  if (!isValidDeliveryDateIso(deliveryDate, hasExpressRush, Date.now(), 14, authoritativeWordCount)) {
+    return jsonNoStore({ ok: false, error: 'invalid_delivery_date' }, 400);
+  }
+
+  // Commercial-safe edge rate limits applied strictly after PoW + schema validation
+  const verifiedIpCount = await incrementWindowCounter('orders_verified_ip', clientIp, 600);
+  if (verifiedIpCount > 15) {
+    return jsonNoStore({ ok: false, error: 'rate_limit_exceeded' }, 429);
+  }
+  const emailHash = (await sha256HexEdge(clientEmail.toLowerCase())).slice(0, 24);
+  const emailCount = await incrementWindowCounter('orders_email', emailHash, 3600);
+  if (emailCount > 12) {
+    return jsonNoStore({ ok: false, error: 'rate_limit_exceeded' }, 429);
+  }
+
   const serverQuote = calculateOrderQuote({
     categoryId,
     festivalAudienceId,
@@ -262,9 +265,10 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     referenceUrl,
   });
 
-  const turnaround = hasExpressRush
-    ? '12–24 hours Express'
-    : serverQuote.category.defaultTurnaround;
+  const turnaround =
+    hasExpressRush && serverQuote.rushEligible
+      ? '24h Priority Rush'
+      : serverQuote.standardTurnaroundLabel;
 
   // Never trust or relay client pdfBase64 attachments; Code.gs generates authoritative server PDF
   const upstreamPayload = {

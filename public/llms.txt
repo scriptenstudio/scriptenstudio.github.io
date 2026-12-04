@@ -7,28 +7,31 @@
 - **Studio:** Scripten Studio
 - **Recording Language:** English only
 - **Standard Deliverable:** Pure isolated vocal track cleaned and leveled in Adobe Audition (48kHz / 24-bit WAV + 320kbps MP3) — matches site sample reels, with zero baked-in music, SFX, or video sync unless ordered as an optional upgrade. Raw unprocessed booth WAV also available.
-- **Turnaround:** 24–48h standard delivery (12–24h express option) · 2 tone or pacing pickup rounds included within 7 days on the original script.
+- **Turnaround:** 48h standard delivery (≤1,000 words), 3 business days (1,001–3,500w), 5 business days (3,501–10,000w), 7+ days (>10,000w); 24h priority rush available up to 2,500 words. Includes 2 tone or pacing pickup rounds within 7 days on the original script.
 - **AI Exclusion:** Strictly human performance — excluded from AI voice cloning, synthetic TTS models, or dataset training.
 
 ## Session Rates (USD)
-- **Ads & Commercials:** `$100` base (up to 100 words), `+$15` per additional 100-word block.
-- **Festivals & Live Events (Audience-Scaled):**
-  - Up to 1,000 Guests (Club / Intimate Venue): `$150` base (100 words)
-  - 1,000 – 3,000 Guests (Regional Event / Stage): `$320` base (100 words)
-  - 3,000 – 7,500 Guests (Major Festival ~5k Crowd): `$520` base (100 words)
-  - 7,500 – 20,000+ Guests (Arena / Mega Mainstage): `$790` base (100 words)
-  - Separate DJ / artist stage WAV cuts: **Included Free (`$0`)**
-- **Documentary & Film Narration:** `$110` base (up to 500 words), `+$45` per additional 500-word block.
+- **Ads & Commercials:** `$120` base (up to 150 words), `+$12` per additional 50-word block.
+- **Festivals & Live Events (Crowd & Track Scaled):**
+  - Up to 1,000 Guests (Club / Intimate Venue): `$140` base (150w) + `$20` per additional artist/stage track
+  - 1,000 – 3,000 Guests (Regional Event / Stage): `$250` base (150w) + `$30` per additional artist/stage track
+  - 3,000 – 7,500 Guests (Major Festival ~5k Crowd): `$380` base (150w) + `$40` per additional artist/stage track
+  - 7,500 – 20,000+ Guests (Arena / Mega Mainstage): `$620` base (150w) + `$60` per additional artist/stage track
+  - Each extra track adds 75 bonus script words to the included word pool (`+$15` per 100 words beyond pool).
+- **Documentary & Film Narration:** `$140` base (up to 500 words), `+$18` per 100 words (501–5,000w), `+$15` per 100 words above 5,000w.
 
 ## Usage Licensing & Optional Add-Ons
-- **Personal / Internal Draft:** Included (`$0`)
-- **Commercial Rights (Web, Organic Social & Live Venue PA):** `+$50`
-- **Paid Ads & Broadcast Rights (Meta/YouTube Ads, TV & Radio):** `+$120`
-- **12–24h Express Priority Delivery:** `+$100`
-- **Cue-Named Split Audio Files (Ads/Docs):** `+$25`
-- **Optional: Time-Synced Voice to Video:** `+$45`
-- **Optional: Background Music Bed + Vocal Mix:** `+$120`
-- **Optional: Full Music, SFX & Stereo Final Mix:** `+$650`
+- **Included Baseline Rights:** Internal pitches & organic web (`Ads`), Single-Event Live Venue PA (`Festivals`), and Monetized YouTube / Web / Indie Screenings (`Documentary`) are included at **`$0`**.
+- **Ads & Commercials Upgrades:** 3-Month Paid Digital Ads (`+$90`), 1-Year Paid Digital Ads (`+$180`), 1-Year TV & Radio Broadcast (`+$480`).
+- **Festivals Upgrades:** Aftermovie & Organic Recap (`+$60` <3k / `+$100` 3k+), 1-Year Paid Ticket Ads & Broadcast Highlights (`+$160` <3k / `+$260` 3k+).
+- **Documentary Upgrades:** Paid Promo & Corporate Distribution (`+$150`), SVOD Streaming & Broadcast TV (`+$380`).
+- **24h Priority Rush Delivery:** `+30%` of voice production fee (`$45` minimum, available up to 2,500 words).
+- **A/B Hook & Cutdown Pack / Split Audio Files:** `+$40` up to 3 hooks (`Ads`) or `+$25` up to 5 section splits (`Documentary`).
+- **Optional: Time-Synced Voice to Video:** `$45` base (up to 500 words, `+$15` per extra 500w).
+- **Optional Audio Mix Ladder:**
+  - Tier 1 Licensed Music Bed + Ducking: `$90` base (`+$25` per extra 500w above 300w)
+  - Tier 2 Festival / Promo SFX Impact Mix (risers, sub-drops & music bed): `$190` base (`+$35` per extra track/500w)
+  - Tier 3 Full Custom Score & Stereo Sound Design: `$590` base (`+$45` per extra 500w)
 
 ## Booking & Policies
 - Session Configurator & Signed PDF Statement: https://scripten.agency/#order

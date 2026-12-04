@@ -176,7 +176,7 @@ export function CinemaHero({ onPlayFeatured, isModalOpen }: CinemaHeroProps) {
             <span aria-hidden="true" className="text-[#E61919]">·</span>
             <span>48kHz / 24-Bit WAV</span>
             <span aria-hidden="true" className="text-[#E61919]">·</span>
-            <span>24–48h Turnaround</span>
+            <span>48h Standard · 24h Priority</span>
           </p>
         </div>
 

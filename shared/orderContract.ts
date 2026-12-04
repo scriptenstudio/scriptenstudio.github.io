@@ -6,7 +6,7 @@ export type FestivalAudienceId =
   | 'festival_3k_7k'
   | 'arena_7k_20k';
 
-export type UsageRightsId = 'standard' | 'commercial' | 'broadcast';
+export type UsageRightsId = 'standard' | 'commercial' | 'paid_3m' | 'broadcast';
 
 export type DeliverableFormatId = 'wav_mp3_both' | 'dry_wav_only';
 
@@ -19,9 +19,21 @@ export type VocalToneId =
 export type AddonId =
   | 'rush_24h'
   | 'music_bed_mix'
+  | 'sfx_impact_mix'
   | 'music_sound_mix'
   | 'video_sync'
   | 'split_files';
+
+export const RUSH_ELIGIBLE_MAX_WORDS = 2500;
+export const FESTIVAL_INCLUDED_WORDS_PER_EXTRA_TRACK = 75;
+export const ALL_VALID_ADDON_IDS: readonly AddonId[] = [
+  'rush_24h',
+  'music_bed_mix',
+  'sfx_impact_mix',
+  'music_sound_mix',
+  'video_sync',
+  'split_files',
+];
 
 export const ORDER_INPUT_LIMITS = {
   projectTitle: 140,
@@ -52,6 +64,7 @@ export interface FestivalAudienceTier {
   label: string;
   sublabel: string;
   basePriceUsd: number;
+  extraTrackPriceUsd: number;
   badge: string;
 }
 
@@ -59,30 +72,34 @@ export const FESTIVAL_AUDIENCE_TIERS: FestivalAudienceTier[] = [
   {
     id: 'club_under_1k',
     label: 'Up to 1,000 Guests — Club / Intimate Venue',
-    sublabel: 'Club nights & intimate showcases (up to 100 words · single-event PA included)',
-    basePriceUsd: 150,
-    badge: '$150 base',
+    sublabel: 'Club nights & showcases (150w base · +$20/extra track · single-event PA)',
+    basePriceUsd: 140,
+    extraTrackPriceUsd: 20,
+    badge: '$140 base',
   },
   {
     id: 'stage_1k_3k',
     label: '1,000 – 3,000 Guests — Regional Event / Stage',
-    sublabel: 'Mid-size concerts & regional stages (up to 100 words · single-event PA included)',
-    basePriceUsd: 320,
-    badge: '$320 base',
+    sublabel: 'Mid-size concerts & regional stages (150w base · +$30/extra track · PA included)',
+    basePriceUsd: 250,
+    extraTrackPriceUsd: 30,
+    badge: '$250 base',
   },
   {
     id: 'festival_3k_7k',
     label: '3,000 – 7,500 Guests — Major Festival (~5k Crowd)',
-    sublabel: 'Mainstage openings & headline walkouts (up to 100 words · single-event PA included)',
-    basePriceUsd: 520,
-    badge: '$520 base',
+    sublabel: 'Mainstage openings & headliner walkouts (150w base · +$40/extra track · PA included)',
+    basePriceUsd: 380,
+    extraTrackPriceUsd: 40,
+    badge: '$380 base',
   },
   {
     id: 'arena_7k_20k',
     label: '7,500 – 20,000+ Guests — Arena / Mega Mainstage',
-    sublabel: 'Large outdoor festivals & arena tours (up to 100 words · single-event PA included)',
-    basePriceUsd: 790,
-    badge: '$790 base',
+    sublabel: 'Large outdoor festivals & arena tours (150w base · +$60/extra track · PA included)',
+    basePriceUsd: 620,
+    extraTrackPriceUsd: 60,
+    badge: '$620 base',
   },
 ];
 
@@ -90,19 +107,19 @@ export const SERVICE_CATEGORIES: ServiceCategorySpec[] = [
   {
     id: 'ads',
     label: 'Ads & Commercials',
-    sublabel: 'TV, Radio & Digital Spots · $100 (100 words) + $15 per 100 words',
-    basePriceUsd: 100,
-    baseWords: 100,
-    extraWordBlock: 100,
-    extraWordPriceUsd: 15,
+    sublabel: 'Digital, Radio & TV Spots · $120 (150 words) + $12 per 50 words',
+    basePriceUsd: 120,
+    baseWords: 150,
+    extraWordBlock: 50,
+    extraWordPriceUsd: 12,
     defaultTurnaround: '48 hours',
   },
   {
     id: 'festivals',
     label: 'Festivals & Live Events',
-    sublabel: 'Openers, DJ Drops & Walkouts · Scaled by Crowd ($150–$790)',
-    basePriceUsd: 150,
-    baseWords: 100,
+    sublabel: 'Openers, DJ Drops & Walkouts · Crowd-Scaled ($140–$620) + Track Packs',
+    basePriceUsd: 140,
+    baseWords: 150,
     extraWordBlock: 100,
     extraWordPriceUsd: 15,
     defaultTurnaround: '48 hours',
@@ -110,11 +127,11 @@ export const SERVICE_CATEGORIES: ServiceCategorySpec[] = [
   {
     id: 'documentary',
     label: 'Documentary & Narration',
-    sublabel: 'YouTube Docs, Essays & Film · $110 (500 words) + $45 per 500 words',
-    basePriceUsd: 110,
+    sublabel: 'YouTube Docs, Essays & Film · $140 (500 words) + $18 per 100 words ($15 >5k)',
+    basePriceUsd: 140,
     baseWords: 500,
-    extraWordBlock: 500,
-    extraWordPriceUsd: 45,
+    extraWordBlock: 100,
+    extraWordPriceUsd: 18,
     defaultTurnaround: '48 hours',
   },
 ];
@@ -128,32 +145,136 @@ export interface UsageRightsSpec {
   contractText: string;
 }
 
-export const USAGE_RIGHTS_TIERS: UsageRightsSpec[] = [
-  {
-    id: 'standard',
-    label: 'Internal Draft / Single-Event Live Venue PA (Festivals)',
-    sublabel: 'Private pitches, internal agency drafts, or live on-site festival PA playback',
-    priceUsd: 0,
-    badge: 'Included',
-    contractText: 'Non-commercial evaluation or single-event live festival PA playback.',
-  },
-  {
-    id: 'commercial',
-    label: 'Commercial Rights (Web, Organic Social & Aftermovies)',
-    sublabel: 'Business websites, organic YouTube/Instagram reels & online brand channels',
-    priceUsd: 50,
-    badge: '+$50',
-    contractText: 'Non-paid business websites, organic social media & online festival aftermovies.',
-  },
-  {
-    id: 'broadcast',
-    label: 'Paid Ads & Broadcast Rights (Meta/YouTube Ads, TV & Radio)',
-    sublabel: 'Paid social campaigns, terrestrial TV/radio & commercial media buys (1 year)',
-    priceUsd: 120,
-    badge: '+$120',
-    contractText: '1-Year Paid Digital Ads, Terrestrial TV/Radio & Commercial Broadcast license.',
-  },
-];
+export function getUsageRightsTiersForScope(
+  categoryId: ServiceCategoryId,
+  festivalAudienceId: FestivalAudienceId
+): UsageRightsSpec[] {
+  if (categoryId === 'festivals') {
+    const isMajorTier =
+      festivalAudienceId === 'festival_3k_7k' || festivalAudienceId === 'arena_7k_20k';
+    const aftermoviePrice = isMajorTier ? 100 : 60;
+    const paidBroadcastPrice = isMajorTier ? 260 : 160;
+    return [
+      {
+        id: 'standard',
+        label: 'Single-Event Live Venue PA (Included)',
+        sublabel: 'On-site festival/club PA playback for one live event date or weekend',
+        priceUsd: 0,
+        badge: 'Included',
+        contractText: 'Single-event live venue PA system playback only (no paid media buyout).',
+      },
+      {
+        id: 'commercial',
+        label: 'Aftermovie & Organic Social Recap',
+        sublabel: 'Event aftermovies, lineup recap reels & organic Instagram/YouTube channels',
+        priceUsd: aftermoviePrice,
+        badge: `+$${aftermoviePrice}`,
+        contractText: 'Official festival aftermovies, organic web & non-paid social recaps (perpetual).',
+      },
+      {
+        id: 'broadcast',
+        label: 'Paid Ticket Ads & Broadcast Highlights (1 Year)',
+        sublabel: 'Paid Meta/TikTok/YouTube ticket campaigns & TV/streamed event broadcast',
+        priceUsd: paidBroadcastPrice,
+        badge: `+$${paidBroadcastPrice}`,
+        contractText: '1-Year Paid Digital Ticket-Sales Ads, Radio & Event Broadcast highlights license.',
+      },
+    ];
+  }
+
+  if (categoryId === 'documentary') {
+    return [
+      {
+        id: 'standard',
+        label: 'YouTube, Web Essays & Indie Screenings (Included)',
+        sublabel: 'Monetized organic YouTube, educational channels, podcasts & film festivals',
+        priceUsd: 0,
+        badge: 'Included',
+        contractText: 'Organic YouTube (including AdSense monetization), web essays & indie screenings.',
+      },
+      {
+        id: 'commercial',
+        label: 'Paid Promo Ads & Brand Documentary Distribution (1 Year)',
+        sublabel: 'Sponsored brand docs, commercial corporate portals & paid promo trailers',
+        priceUsd: 150,
+        badge: '+$150',
+        contractText: '1-Year Paid Promo Trailers, Corporate Distribution & Brand-Funded Documentary rights.',
+      },
+      {
+        id: 'broadcast',
+        label: 'Streaming Platform (SVOD) & Broadcast TV License',
+        sublabel: 'Commercial streaming release, network television & worldwide cable syndication',
+        priceUsd: 380,
+        badge: '+$380',
+        contractText: 'Commercial SVOD Streaming Platform & Broadcast Television documentary license.',
+      },
+    ];
+  }
+
+  return [
+    {
+      id: 'standard',
+      label: 'Internal Pitch & Organic Brand Web (Included)',
+      sublabel: 'Internal agency drafts, company websites & organic social (no paid ad boost)',
+      priceUsd: 0,
+      badge: 'Included',
+      contractText: 'Internal evaluation, client presentations & non-paid organic web channels.',
+    },
+    {
+      id: 'paid_3m',
+      label: 'Paid Digital Ads — 3 Months (Meta, TikTok & YouTube)',
+      sublabel: 'Targeted 90-day paid social & pre-roll campaign testing',
+      priceUsd: 90,
+      badge: '+$90',
+      contractText: '3-Month Paid Digital Social & Online Video Advertising campaign license.',
+    },
+    {
+      id: 'commercial',
+      label: 'Paid Digital Ads — 1 Year Buyout',
+      sublabel: '12-month paid digital ad spend across Meta, YouTube, TikTok & web',
+      priceUsd: 180,
+      badge: '+$180',
+      contractText: '1-Year Full Paid Digital Advertising & Commercial Online Media license.',
+    },
+    {
+      id: 'broadcast',
+      label: 'Regional / National TV & Radio Broadcast (1 Year)',
+      sublabel: 'Terrestrial TV, radio networks, cinema spots & full paid digital media',
+      priceUsd: 480,
+      badge: '+$480',
+      contractText: '1-Year Terrestrial TV, Commercial Radio, Cinema & Paid Digital Broadcast buyout.',
+    },
+  ];
+}
+
+export const USAGE_RIGHTS_TIERS: UsageRightsSpec[] = getUsageRightsTiersForScope(
+  'ads',
+  'festival_3k_7k'
+);
+
+export function getUsageRightsForScope(
+  categoryId: ServiceCategoryId,
+  festivalAudienceId: FestivalAudienceId,
+  usageId: UsageRightsId
+): UsageRightsSpec {
+  const tiers = getUsageRightsTiersForScope(categoryId, festivalAudienceId);
+  const exact = tiers.find((t) => t.id === usageId);
+  if (exact) return exact;
+  if (usageId === 'paid_3m') {
+    return tiers.find((t) => t.id === 'commercial') ?? tiers[0];
+  }
+  return tiers[0];
+}
+
+export function normalizeUsageIdForCategory(
+  categoryId: ServiceCategoryId,
+  usageId: UsageRightsId
+): UsageRightsId {
+  if (categoryId !== 'ads' && usageId === 'paid_3m') {
+    return 'commercial';
+  }
+  return usageId;
+}
 
 export const VOCAL_TONES: { id: VocalToneId; label: string; sublabel: string }[] = [
   {
@@ -191,43 +312,163 @@ export const DELIVERABLE_FORMATS: { id: DeliverableFormatId; label: string; subl
   },
 ];
 
-export const STUDIO_ADDONS: {
+export interface StudioAddonDisplaySpec {
   id: AddonId;
   label: string;
   detail: string;
   priceUsd: number;
-}[] = [
-  {
-    id: 'rush_24h',
-    label: '12–24h Express Priority Delivery',
-    detail: 'Same-day or next-morning priority recording & file delivery',
-    priceUsd: 100,
-  },
-  {
-    id: 'split_files',
-    label: 'Cue-Named Split Audio Files',
-    detail: 'Exported as individually named WAV cuts per slide or script section',
-    priceUsd: 25,
-  },
-  {
-    id: 'video_sync',
-    label: 'Optional: Time-Synced Voice to Video',
-    detail: 'Voice pacing and timed pauses cut to match your picture lock or rough edit',
-    priceUsd: 45,
-  },
-  {
-    id: 'music_bed_mix',
-    label: 'Optional: Background Music Bed + Vocal Mix',
-    detail: 'Licensed music track ducked cleanly behind the voiceover recording',
-    priceUsd: 120,
-  },
-  {
-    id: 'music_sound_mix',
-    label: 'Optional: Full Music, SFX & Stereo Final Mix',
-    detail: 'Custom-scored bed, cinematic impacts & finished stereo mixdown',
-    priceUsd: 650,
-  },
-];
+  disabled?: boolean;
+  disabledReason?: string;
+}
+
+export function isRushEligible(billedWords: number): boolean {
+  return billedWords <= RUSH_ELIGIBLE_MAX_WORDS;
+}
+
+export function getStandardLeadDays(billedWords: number): number {
+  if (billedWords <= 1000) return 2;
+  if (billedWords <= 3500) return 3;
+  if (billedWords <= 10000) return 5;
+  return 7;
+}
+
+export function getStandardTurnaroundLabel(billedWords: number): string {
+  if (billedWords <= 1000) return '48 hours (Standard)';
+  if (billedWords <= 3500) return '72 hours (3 Days Standard)';
+  if (billedWords <= 10000) return '5 Business Days';
+  return '7+ Days Studio Block';
+}
+
+export function getRequiredLeadDays(isExpressRush: boolean, billedWords = 150): number {
+  if (isExpressRush && isRushEligible(billedWords)) return 1;
+  return getStandardLeadDays(billedWords);
+}
+
+export function getStudioAddonsForScope(params: {
+  categoryId: ServiceCategoryId;
+  billedWords: number;
+  festivalTrackCount: number;
+  productionSubtotalUsd: number;
+}): StudioAddonDisplaySpec[] {
+  const { categoryId, billedWords, festivalTrackCount, productionSubtotalUsd } = params;
+  const rushEligible = isRushEligible(billedWords);
+  const rushPriceUsd = Math.max(45, Math.round(productionSubtotalUsd * 0.3));
+
+  const extraVideoSyncBlocks =
+    billedWords > 500 ? Math.ceil((billedWords - 500) / 500) : 0;
+  const videoSyncPriceUsd = 45 + extraVideoSyncBlocks * 15;
+
+  const extraMusicBlocks = billedWords > 300 ? Math.ceil((billedWords - 300) / 500) : 0;
+  const musicBedPriceUsd = 90 + extraMusicBlocks * 25;
+
+  const extraImpactTracks =
+    categoryId === 'festivals' ? Math.max(0, festivalTrackCount - 3) : 0;
+  const extraImpactBlocks =
+    categoryId !== 'festivals' && billedWords > 300
+      ? Math.ceil((billedWords - 300) / 500)
+      : 0;
+  const sfxImpactPriceUsd =
+    190 + extraImpactTracks * 35 + extraImpactBlocks * 35;
+
+  const extraFullDesignBlocks =
+    billedWords > 500 ? Math.ceil((billedWords - 500) / 500) : 0;
+  const fullSoundDesignPriceUsd = 590 + extraFullDesignBlocks * 45;
+
+  const splitPriceUsd = categoryId === 'ads' ? 40 : 25;
+  const splitLabel =
+    categoryId === 'ads'
+      ? 'A/B Hook & Cutdown Pack (Up to 3 Variations)'
+      : 'Cue-Named Split Audio Files (Up to 5 Sections)';
+  const splitDetail =
+    categoryId === 'ads'
+      ? 'Up to 3 distinct opening hooks or CTA cutdown reads delivered as named WAVs'
+      : 'Exported as individually named WAV cuts per chapter or script section';
+
+  const items: StudioAddonDisplaySpec[] = [
+    {
+      id: 'rush_24h',
+      label: '24h Priority Rush Delivery (30% · Min $45)',
+      detail: rushEligible
+        ? 'Priority recording & master export within 24 hours (scripts up to 2,500 words)'
+        : 'Only available for scripts up to 2,500 words — longer books use scheduled studio blocks',
+      priceUsd: rushPriceUsd,
+      disabled: !rushEligible,
+      disabledReason: rushEligible ? undefined : 'Max 2,500w',
+    },
+    ...(categoryId !== 'festivals'
+      ? [
+          {
+            id: 'split_files' as const,
+            label: splitLabel,
+            detail: splitDetail,
+            priceUsd: splitPriceUsd,
+          },
+        ]
+      : []),
+    {
+      id: 'video_sync',
+      label: 'Optional: Time-Synced Voice to Video',
+      detail:
+        extraVideoSyncBlocks > 0
+          ? `Pacing & pauses matched to your picture edit ($45 base + $15/extra 500w at ${billedWords}w)`
+          : 'Voice pacing and timed pauses cut to match your picture lock or rough edit (up to 500w)',
+      priceUsd: videoSyncPriceUsd,
+    },
+    {
+      id: 'music_bed_mix',
+      label: 'Tier 1 Mix: Licensed Music Bed + Vocal Ducking',
+      detail:
+        extraMusicBlocks > 0
+          ? `Curated background bed ducked cleanly behind vocals ($90 base + $25/extra 500w)`
+          : 'Curated music track cleanly ducked and leveled behind the voiceover recording',
+      priceUsd: musicBedPriceUsd,
+    },
+    {
+      id: 'sfx_impact_mix',
+      label: 'Tier 2 Mix: Festival / Promo SFX Impact Mix',
+      detail:
+        categoryId === 'festivals'
+          ? 'Stadium risers, sub-drops, cinematic impacts & music bed (up to 3 tracks, +$35/extra)'
+          : 'Cinematic risers, hits, transitions & ducked music bed matching our site promo reels',
+      priceUsd: sfxImpactPriceUsd,
+    },
+    {
+      id: 'music_sound_mix',
+      label: 'Tier 3 Mix: Full Custom Score & Stereo Sound Design',
+      detail:
+        'Bespoke custom scoring, layered atmospheric foley & finished stereo theatrical mixdown',
+      priceUsd: fullSoundDesignPriceUsd,
+    },
+  ];
+
+  return items;
+}
+
+export const STUDIO_ADDONS: StudioAddonDisplaySpec[] = getStudioAddonsForScope({
+  categoryId: 'ads',
+  billedWords: 150,
+  festivalTrackCount: 1,
+  productionSubtotalUsd: 120,
+});
+
+export function computeContraBuyerFees(studioTotalUsd: number): {
+  platformFeeUsd: number;
+  lowFeeUsd: number;
+  highFeeUsd: number;
+} {
+  if (studioTotalUsd <= 0) {
+    return { platformFeeUsd: 0, lowFeeUsd: 0, highFeeUsd: 0 };
+  }
+  const platformFeeUsd = studioTotalUsd >= 500 ? 29 : 15;
+  // SEPA (0.5%+$0.30 capped $6) / ACH (0.8% capped $5) low vs international card (4.4%+$0.30) high
+  const lowProcessing = Math.min(6, studioTotalUsd * 0.005 + 0.3);
+  const highProcessing = studioTotalUsd * 0.044 + 0.3;
+  return {
+    platformFeeUsd,
+    lowFeeUsd: Math.round(platformFeeUsd + lowProcessing),
+    highFeeUsd: Math.round(platformFeeUsd + highProcessing),
+  };
+}
 
 export const LEGAL_CLAUSES: string[] = [
   '1. Non-Refundable Recording Work: Bookings are final and non-refundable once studio recording begins or initial audio files are delivered.',
@@ -294,10 +535,17 @@ export interface OrderSummaryCalculation {
   category: ServiceCategorySpec;
   audienceTier: FestivalAudienceTier | null;
   billedWords: number;
+  includedWordsAllowance: number;
   extraWordBlocks: number;
   extraWordsUsd: number;
   festivalTrackCount: number;
   extraFestivalTracksUsd: number;
+  productionSubtotalUsd: number;
+  rushEligible: boolean;
+  standardLeadDays: number;
+  standardTurnaroundLabel: string;
+  availableAddons: StudioAddonDisplaySpec[];
+  availableUsageTiers: UsageRightsSpec[];
   usageTier: UsageRightsSpec;
   addonsSelected: InvoiceLineItem[];
   lineItems: InvoiceLineItem[];
@@ -333,15 +581,64 @@ export function calculateOrderQuote(params: {
         : category.baseWords;
   const clampedWords = Math.min(25000, Math.max(category.baseWords, Math.round(rawWords)));
   const billedWords = clampedWords;
-  const extraWords = Math.max(0, billedWords - category.baseWords);
-  const extraWordBlocks = extraWords > 0 ? Math.ceil(extraWords / category.extraWordBlock) : 0;
-  const extraWordsUsd = extraWordBlocks * category.extraWordPriceUsd;
 
   const trackCount =
     category.id === 'festivals' ? Math.max(1, Math.min(20, Math.round(params.festivalTrackCount || 1))) : 1;
-  const extraFestivalTracksUsd = 0;
+  const extraTracks = Math.max(0, trackCount - 1);
+  const extraFestivalTracksUsd =
+    audienceTier && extraTracks > 0 ? extraTracks * audienceTier.extraTrackPriceUsd : 0;
 
-  const usageTier = USAGE_RIGHTS_TIERS.find((u) => u.id === params.usageId) ?? USAGE_RIGHTS_TIERS[1];
+  const includedWordsAllowance =
+    category.id === 'festivals'
+      ? category.baseWords + extraTracks * FESTIVAL_INCLUDED_WORDS_PER_EXTRA_TRACK
+      : category.baseWords;
+
+  const extraWords = Math.max(0, billedWords - includedWordsAllowance);
+  let extraWordBlocks = 0;
+  let extraWordsUsd = 0;
+  let extraWordsDetail = '';
+
+  if (extraWords > 0) {
+    if (category.id === 'documentary') {
+      // Smooth 100w blocks: $18/100w up to 5,000w total, then $15/100w above 5,000w
+      const firstTierCap = Math.max(0, Math.min(billedWords, 5000) - includedWordsAllowance);
+      const secondTierWords = Math.max(0, billedWords - 5000);
+      const firstBlocks = firstTierCap > 0 ? Math.ceil(firstTierCap / 100) : 0;
+      const secondBlocks = secondTierWords > 0 ? Math.ceil(secondTierWords / 100) : 0;
+      extraWordBlocks = firstBlocks + secondBlocks;
+      extraWordsUsd = firstBlocks * 18 + secondBlocks * 15;
+      extraWordsDetail =
+        secondBlocks > 0
+          ? `${firstBlocks} × 100w (@$18) + ${secondBlocks} × 100w (@$15 long-form)`
+          : `+${firstBlocks} × 100-word block (+$18 per 100 words)`;
+    } else {
+      extraWordBlocks = Math.ceil(extraWords / category.extraWordBlock);
+      extraWordsUsd = extraWordBlocks * category.extraWordPriceUsd;
+      extraWordsDetail = `+${extraWordBlocks} × ${category.extraWordBlock}-word block (+$${category.extraWordPriceUsd} per ${category.extraWordBlock} words)`;
+    }
+  }
+
+  const productionSubtotalUsd = effectiveBasePriceUsd + extraWordsUsd + extraFestivalTracksUsd;
+  const rushEligible = isRushEligible(billedWords);
+  const standardLeadDays = getStandardLeadDays(billedWords);
+  const standardTurnaroundLabel = getStandardTurnaroundLabel(billedWords);
+
+  const availableUsageTiers = getUsageRightsTiersForScope(
+    category.id,
+    audienceTier ? audienceTier.id : 'stage_1k_3k'
+  );
+  const usageTier = getUsageRightsForScope(
+    category.id,
+    audienceTier ? audienceTier.id : 'stage_1k_3k',
+    params.usageId
+  );
+
+  const availableAddons = getStudioAddonsForScope({
+    categoryId: category.id,
+    billedWords,
+    festivalTrackCount: trackCount,
+    productionSubtotalUsd,
+  });
 
   const baseTitle = audienceTier
     ? `Festivals & Live Events — ${audienceTier.label.split('—')[0].trim()}`
@@ -351,26 +648,25 @@ export function calculateOrderQuote(params: {
     {
       label: baseTitle,
       detail: audienceTier
-        ? `Includes up to ${category.baseWords} words · Isolated Neutral English voice (Adobe Audition clean WAV + MP3)`
+        ? `Includes 1 track & up to ${category.baseWords} words · Single-event PA playback · Audition WAV + MP3`
         : 'Isolated Neutral English voiceover · 48kHz / 24-bit WAV + 320kbps MP3',
       amountUsd: effectiveBasePriceUsd,
     },
   ];
 
-  if (extraWordsUsd > 0) {
+  if (category.id === 'festivals' && extraTracks > 0 && audienceTier) {
     lineItems.push({
-      label: `Extended Script Volume (Up to ${billedWords} words)`,
-      detail: `+${extraWordBlocks} × ${category.extraWordBlock}-word block (+$${category.extraWordPriceUsd} per ${category.extraWordBlock} words)`,
-      amountUsd: extraWordsUsd,
+      label: `Additional Artist / Stage Tracks (+${extraTracks} tracks · ${trackCount} total)`,
+      detail: `+$${audienceTier.extraTrackPriceUsd}/track · Cue-named separate WAV cuts (+${extraTracks * FESTIVAL_INCLUDED_WORDS_PER_EXTRA_TRACK} bonus words included)`,
+      amountUsd: extraFestivalTracksUsd,
     });
   }
 
-  if (category.id === 'festivals' && trackCount > 1) {
+  if (extraWordsUsd > 0) {
     lineItems.push({
-      label: `Separate Artist / Stage Tracks (${trackCount} tracks)`,
-      detail: `Delivered as ${trackCount} separate cue-named stage WAV files included free`,
-      amountUsd: 0,
-      includedTag: 'INCLUDED FREE',
+      label: `Extended Script Volume (Up to ${billedWords} words)`,
+      detail: extraWordsDetail,
+      amountUsd: extraWordsUsd,
     });
   }
 
@@ -382,15 +678,28 @@ export function calculateOrderQuote(params: {
   });
 
   const rawAddons = Array.from(new Set(params.addons));
-  const hasFullMix = rawAddons.includes('music_sound_mix');
-  const dedupedAddons = hasFullMix
-    ? rawAddons.filter((id) => id !== 'music_bed_mix')
-    : rawAddons;
+  // Enforce mutually exclusive 3-tier audio production ladder (Tier 3 > Tier 2 > Tier 1)
+  const exclusiveMixId = rawAddons.includes('music_sound_mix')
+    ? 'music_sound_mix'
+    : rawAddons.includes('sfx_impact_mix')
+      ? 'sfx_impact_mix'
+      : rawAddons.includes('music_bed_mix')
+        ? 'music_bed_mix'
+        : null;
+
+  const dedupedAddons = rawAddons.filter((id) => {
+    if (id === 'music_bed_mix' || id === 'sfx_impact_mix' || id === 'music_sound_mix') {
+      return id === exclusiveMixId;
+    }
+    return true;
+  });
+
   const addonsSelected: InvoiceLineItem[] = [];
   for (const id of dedupedAddons) {
     if (category.id === 'festivals' && id === 'split_files') continue;
-    const spec = STUDIO_ADDONS.find((a) => a.id === id);
-    if (!spec) continue;
+    if (id === 'rush_24h' && !rushEligible) continue;
+    const spec = availableAddons.find((a) => a.id === id);
+    if (!spec || spec.disabled) continue;
     const item: InvoiceLineItem = {
       label: spec.label,
       detail: spec.detail,
@@ -408,25 +717,31 @@ export function calculateOrderQuote(params: {
   });
 
   const studioTotalUsd = lineItems.reduce((sum, li) => sum + li.amountUsd, 0);
-  const contraFeeLowUsd = 25;
-  const contraFeeHighUsd = 40;
+  const contraFees = computeContraBuyerFees(studioTotalUsd);
 
   return {
     category,
     audienceTier,
     billedWords,
+    includedWordsAllowance,
     extraWordBlocks,
     extraWordsUsd,
     festivalTrackCount: trackCount,
     extraFestivalTracksUsd,
+    productionSubtotalUsd,
+    rushEligible,
+    standardLeadDays,
+    standardTurnaroundLabel,
+    availableAddons,
+    availableUsageTiers,
     usageTier,
     addonsSelected,
     lineItems,
     studioTotalUsd,
-    contraFeeLowUsd,
-    contraFeeHighUsd,
-    estTotalWithContraLowUsd: studioTotalUsd + contraFeeLowUsd,
-    estTotalWithContraHighUsd: studioTotalUsd + contraFeeHighUsd,
+    contraFeeLowUsd: contraFees.lowFeeUsd,
+    contraFeeHighUsd: contraFees.highFeeUsd,
+    estTotalWithContraLowUsd: studioTotalUsd + contraFees.lowFeeUsd,
+    estTotalWithContraHighUsd: studioTotalUsd + contraFees.highFeeUsd,
   };
 }
 
@@ -465,8 +780,12 @@ export function clampString(input: unknown, maxLen: number): string {
   return String(input ?? '').replace(/\0/g, '').trim().slice(0, maxLen);
 }
 
-export function getMinDeliveryDateIso(isExpressRush: boolean, refNowMs = Date.now()): string {
-  const daysLead = isExpressRush ? 1 : 2;
+export function getMinDeliveryDateIso(
+  isExpressRush: boolean,
+  refNowMs = Date.now(),
+  billedWords = 150
+): string {
+  const daysLead = getRequiredLeadDays(isExpressRush, billedWords);
   const d = new Date(refNowMs + daysLead * 86_400_000);
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -478,7 +797,8 @@ export function isValidDeliveryDateIso(
   iso: string,
   isExpressRush: boolean,
   refNowMs = Date.now(),
-  serverTzAllowanceHours = 0
+  serverTzAllowanceHours = 0,
+  billedWords = 150
 ): boolean {
   const clean = iso.trim();
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
@@ -495,7 +815,8 @@ export function isValidDeliveryDateIso(
     return false;
   }
   const adjustedNow = refNowMs - serverTzAllowanceHours * 3_600_000;
-  const minDate = new Date(adjustedNow + (isExpressRush ? 1 : 2) * 86_400_000)
+  const daysLead = getRequiredLeadDays(isExpressRush, billedWords);
+  const minDate = new Date(adjustedNow + daysLead * 86_400_000)
     .toISOString()
     .slice(0, 10);
   return clean >= minDate && clean <= '2035-12-31';
@@ -539,7 +860,7 @@ export function buildProductionBriefText(params: {
       : []),
     ``,
     `STUDIO NET TOTAL: $${params.quote.studioTotalUsd} USD`,
-    `SETTLEMENT: Secure Contra payment link + PDF statement sent to ${params.clientEmail} (buyer fee applies at Contra checkout).`,
+    `SETTLEMENT: Secure Contra payment link + PDF statement sent to ${params.clientEmail} (est. $${params.quote.contraFeeLowUsd}–$${params.quote.contraFeeHighUsd} Contra platform & card/SEPA fee).`,
   ];
 
   if (params.pronunciationNotes.trim() || params.metrics.pronunciationNotes.length > 0) {

@@ -16,6 +16,7 @@ export interface InvoicePdfPayload {
   clientEmail: string;
   vatOrTaxId: string;
   clientSignatureDataUrl: string | null;
+  isEstimateOnly?: boolean;
   projectTitle: string;
   deliveryDate: string;
   toneLabel: string;
@@ -382,7 +383,15 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     color: rgb(0.75, 0.75, 0.79),
   });
 
-  drawRightOn(page, 'BOOKING STATEMENT', RIGHT_EDGE, height - 34, 15.2, fontBold, colWhite);
+  drawRightOn(
+    page,
+    payload.isEstimateOnly ? 'QUOTE ESTIMATE' : 'BOOKING STATEMENT',
+    RIGHT_EDGE,
+    height - 34,
+    15.2,
+    fontBold,
+    colWhite
+  );
   drawRightOn(page, `REF: ${payload.invoiceId}`, RIGHT_EDGE, height - 48, 8.2, fontBold, colCrimsonBright);
   drawRightOn(
     page,
@@ -394,7 +403,9 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     rgb(0.80, 0.80, 0.84)
   );
 
-  const pillLabel = 'AWAITING PAYMENT · CONTRA LINK';
+  const pillLabel = payload.isEstimateOnly
+    ? 'UNCONFIRMED QUOTE · ESTIMATE ONLY'
+    : 'AWAITING PAYMENT · CONTRA LINK';
   const pillW = safeMeasure(fontBold, pillLabel, 6.2) + 14;
   page.drawRectangle({
     x: RIGHT_EDGE - pillW,
@@ -415,11 +426,15 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   const leftCardX = MARGIN_X;
   const rightCardX = MARGIN_X + cardW + colGap;
 
-  const safeClient = cleanStr(payload.clientName).trim().slice(0, ORDER_INPUT_LIMITS.clientName) || 'Client Account Holder';
+  const safeClient =
+    cleanStr(payload.clientName).trim().slice(0, ORDER_INPUT_LIMITS.clientName) ||
+    (payload.isEstimateOnly ? 'Prospective Client' : 'Client Account Holder');
   const safeCompany = cleanStr(payload.companyName).trim().slice(0, ORDER_INPUT_LIMITS.companyName);
   const safeVat = cleanStr(payload.vatOrTaxId).trim().slice(0, ORDER_INPUT_LIMITS.vatOrTaxId);
   const safeProject = cleanStr(payload.projectTitle).trim().slice(0, ORDER_INPUT_LIMITS.projectTitle) || 'Voiceover Session';
-  const safeEmail = cleanStr(payload.clientEmail).trim().slice(0, ORDER_INPUT_LIMITS.clientEmail);
+  const safeEmail =
+    cleanStr(payload.clientEmail).trim().slice(0, ORDER_INPUT_LIMITS.clientEmail) ||
+    (payload.isEstimateOnly ? 'Pending final booking' : '');
 
   const leftRows: { text: string; bold?: boolean; color?: ReturnType<typeof rgb> }[] = [
     { text: safeClient, bold: true },
@@ -428,10 +443,11 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     { text: safeVat ? `VAT / Tax ID: ${safeVat}` : 'Settlement: Contra Escrow Payment Link' },
   ];
 
-  const isExpress = payload.quote.addonsSelected.some((a) =>
-    a.label.includes('Express Priority')
-  );
-  const turnaroundShort = isExpress ? '12–24h Express' : '48h Standard';
+  const isExpress =
+    payload.quote.rushEligible &&
+    payload.quote.addonsSelected.some((a) => a.label.includes('Priority Rush'));
+  const turnaroundShort = isExpress ? '24h Priority Rush' : payload.quote.standardTurnaroundLabel;
+  const dueDisplay = payload.deliveryDate.trim() || turnaroundShort;
 
   const rightRows: { text: string; bold?: boolean; color?: ReturnType<typeof rgb> }[] = [
     { text: `Project: ${safeProject}`, bold: true },
@@ -442,13 +458,13 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
           : ''
       } · Up to ${payload.quote.billedWords} words${
         payload.quote.category.id === 'festivals'
-          ? ` (${payload.quote.festivalTrackCount} cuts)`
+          ? ` (${payload.quote.festivalTrackCount} tracks)`
           : ''
       }`,
     },
     { text: `Accent & Tone: Neutral English · ${payload.toneLabel}` },
     { text: `Format: ${payload.formatLabel}` },
-    { text: `Due: ${payload.deliveryDate} (${turnaroundShort})`, bold: true, color: colCrimson },
+    { text: `Due: ${dueDisplay}${payload.deliveryDate.trim() ? ` (${turnaroundShort})` : ''}`, bold: true, color: colCrimson },
   ];
 
   const buildWrappedCardLines = (rows: typeof leftRows, textWidth: number) => {
@@ -580,9 +596,9 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   // 4. FINANCIAL TOTALS + CONTRA WORKFLOW
   const contraSteps = [
-    `1. Studio Review: We confirm your brief (${payload.invoiceId}) & script timing for ${payload.deliveryDate}.`,
-    `2. Checkout Dispatch: A secure Contra payment link is emailed alongside this statement to ${safeEmail}.`,
-    `3. Platform Processing: Buyer service fee (~$25–$40 USD) is added at Contra checkout (est. $${payload.quote.estTotalWithContraLowUsd}–$${payload.quote.estTotalWithContraHighUsd} total).`,
+    `1. Studio Review: We confirm your brief (${payload.invoiceId}) & script timing for ${dueDisplay}.`,
+    `2. Checkout Dispatch: A secure Contra payment link is emailed to ${safeEmail}.`,
+    `3. Platform Processing: Est. $${payload.quote.contraFeeLowUsd}–$${payload.quote.contraFeeHighUsd} USD Contra platform & card/SEPA fee added at checkout (est. $${payload.quote.estTotalWithContraLowUsd}–$${payload.quote.estTotalWithContraHighUsd} total).`,
   ];
   const wrappedContra: string[] = [];
   for (const s of contraSteps) {
@@ -659,13 +675,17 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     borderColor: colCrimson,
     borderWidth: 0.7,
   });
-  drawTextSafe(page, 'Est. Contra Checkout (+$25–$40):', {
-    x: totalBoxX + 10,
-    y: y - 44,
-    size: 6.7,
-    font: fontSemi,
-    color: colCrimson,
-  });
+  drawTextSafe(
+    page,
+    `Est. Contra Fee (+$${payload.quote.contraFeeLowUsd}–$${payload.quote.contraFeeHighUsd}):`,
+    {
+      x: totalBoxX + 10,
+      y: y - 44,
+      size: 6.7,
+      font: fontSemi,
+      color: colCrimson,
+    }
+  );
   drawRightOn(
     page,
     `$${payload.quote.estTotalWithContraLowUsd} – $${payload.quote.estTotalWithContraHighUsd}`,
@@ -817,8 +837,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   const agencySigLeftX = RIGHT_EDGE - colHalfW;
   const sigRuleY = sigTopY - 56;
 
-  // Preserve exact 640:180 (3.5556:1) signature aspect ratio — zero vertical squashing
-  const clientPngBytes = dataUrlToUint8Array(payload.clientSignatureDataUrl);
+  const clientPngBytes = payload.isEstimateOnly ? null : dataUrlToUint8Array(payload.clientSignatureDataUrl);
   if (clientPngBytes) {
     try {
       const sigImg = await doc.embedPng(clientPngBytes);
@@ -838,13 +857,19 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
       });
     }
   } else {
-    drawTextSafe(page, `/s/ ${truncateToWidth(safeClient, 195, fontSemi, 9.5)} (Digital Acceptance)`, {
-      x: clientSigX + 4,
-      y: sigRuleY + 14,
-      size: 9.5,
-      font: fontSemi,
-      color: colMuted,
-    });
+    drawTextSafe(
+      page,
+      payload.isEstimateOnly
+        ? 'QUOTE ONLY — SIGNATURE PENDING FINAL BOOKING'
+        : `/s/ ${truncateToWidth(safeClient, 195, fontSemi, 9.5)} (Digital Acceptance)`,
+      {
+        x: clientSigX + 4,
+        y: sigRuleY + 14,
+        size: payload.isEstimateOnly ? 7.8 : 9.5,
+        font: fontSemi,
+        color: colMuted,
+      }
+    );
   }
 
   page.drawLine({

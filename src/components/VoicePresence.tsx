@@ -64,7 +64,7 @@ export function VoicePresence() {
               ],
               [
                 'Turnaround & Pickups',
-                '24–48h standard delivery (12–24h rush option) · 2 tone or pacing pickups included within 7 days',
+                '48h standard delivery (≤1,000 words) · 24h priority option · scaled long-form SLA · 2 pickups included',
               ],
               [
                 'Rights & AI Clause',
