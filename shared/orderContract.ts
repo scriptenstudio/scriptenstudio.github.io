@@ -25,7 +25,7 @@ export type AddonId =
   | 'split_files';
 
 export const RUSH_ELIGIBLE_MAX_WORDS = 2500;
-export const FESTIVAL_INCLUDED_WORDS_PER_EXTRA_TRACK = 75;
+export const FESTIVAL_OVERFLOW_TRACK_PRICE_USD = 25;
 export const ALL_VALID_ADDON_IDS: readonly AddonId[] = [
   'rush_24h',
   'music_bed_mix',
@@ -64,6 +64,8 @@ export interface FestivalAudienceTier {
   label: string;
   sublabel: string;
   basePriceUsd: number;
+  includedTracks: number;
+  includedWords: number;
   extraTrackPriceUsd: number;
   badge: string;
 }
@@ -72,34 +74,42 @@ export const FESTIVAL_AUDIENCE_TIERS: FestivalAudienceTier[] = [
   {
     id: 'club_under_1k',
     label: 'Up to 1,000 Guests — Club / Intimate Venue',
-    sublabel: 'Club nights & showcases (150w base · +$20/extra track · single-event PA)',
-    basePriceUsd: 140,
-    extraTrackPriceUsd: 20,
-    badge: '$140 base',
+    sublabel: 'Includes up to 3 artist/stage tracks, 300 words & single-event PA',
+    basePriceUsd: 150,
+    includedTracks: 3,
+    includedWords: 300,
+    extraTrackPriceUsd: FESTIVAL_OVERFLOW_TRACK_PRICE_USD,
+    badge: '$150',
   },
   {
     id: 'stage_1k_3k',
     label: '1,000 – 3,000 Guests — Regional Event / Stage',
-    sublabel: 'Mid-size concerts & regional stages (150w base · +$30/extra track · PA included)',
-    basePriceUsd: 250,
-    extraTrackPriceUsd: 30,
-    badge: '$250 base',
+    sublabel: 'Includes up to 5 artist/stage tracks, 500 words & single-event PA',
+    basePriceUsd: 300,
+    includedTracks: 5,
+    includedWords: 500,
+    extraTrackPriceUsd: FESTIVAL_OVERFLOW_TRACK_PRICE_USD,
+    badge: '$300',
   },
   {
     id: 'festival_3k_7k',
     label: '3,000 – 7,500 Guests — Major Festival (~5k Crowd)',
-    sublabel: 'Mainstage openings & headliner walkouts (150w base · +$40/extra track · PA included)',
-    basePriceUsd: 380,
-    extraTrackPriceUsd: 40,
-    badge: '$380 base',
+    sublabel: 'Includes up to 8 artist/stage tracks, 800 words & single-event PA',
+    basePriceUsd: 500,
+    includedTracks: 8,
+    includedWords: 800,
+    extraTrackPriceUsd: FESTIVAL_OVERFLOW_TRACK_PRICE_USD,
+    badge: '$500',
   },
   {
     id: 'arena_7k_20k',
     label: '7,500 – 20,000+ Guests — Arena / Mega Mainstage',
-    sublabel: 'Large outdoor festivals & arena tours (150w base · +$60/extra track · PA included)',
-    basePriceUsd: 620,
-    extraTrackPriceUsd: 60,
-    badge: '$620 base',
+    sublabel: 'Includes up to 12 artist/stage tracks, 1,200 words & single-event PA',
+    basePriceUsd: 790,
+    includedTracks: 12,
+    includedWords: 1200,
+    extraTrackPriceUsd: FESTIVAL_OVERFLOW_TRACK_PRICE_USD,
+    badge: '$790',
   },
 ];
 
@@ -107,7 +117,7 @@ export const SERVICE_CATEGORIES: ServiceCategorySpec[] = [
   {
     id: 'ads',
     label: 'Ads & Commercials',
-    sublabel: 'Digital, Radio & TV Spots · $120 (150 words) + $12 per 50 words',
+    sublabel: 'Digital, Radio & TV Spots · Up to 150 words (+$12 per 50w)',
     basePriceUsd: 120,
     baseWords: 150,
     extraWordBlock: 50,
@@ -117,8 +127,8 @@ export const SERVICE_CATEGORIES: ServiceCategorySpec[] = [
   {
     id: 'festivals',
     label: 'Festivals & Live Events',
-    sublabel: 'Openers, DJ Drops & Walkouts · Crowd-Scaled ($140–$620) + Track Packs',
-    basePriceUsd: 140,
+    sublabel: 'Openers, DJ Drops & Walkouts · Full lineup cuts & live PA included',
+    basePriceUsd: 150,
     baseWords: 150,
     extraWordBlock: 100,
     extraWordPriceUsd: 15,
@@ -127,7 +137,7 @@ export const SERVICE_CATEGORIES: ServiceCategorySpec[] = [
   {
     id: 'documentary',
     label: 'Documentary & Narration',
-    sublabel: 'YouTube Docs, Essays & Film · $140 (500 words) + $18 per 100 words ($15 >5k)',
+    sublabel: 'YouTube Docs, Essays & Film · Up to 500 words (+$18/100w · $15 >5k)',
     basePriceUsd: 140,
     baseWords: 500,
     extraWordBlock: 100,
@@ -584,14 +594,13 @@ export function calculateOrderQuote(params: {
 
   const trackCount =
     category.id === 'festivals' ? Math.max(1, Math.min(20, Math.round(params.festivalTrackCount || 1))) : 1;
-  const extraTracks = Math.max(0, trackCount - 1);
+  const includedTracksCap = audienceTier ? audienceTier.includedTracks : 1;
+  const overflowTracks = Math.max(0, trackCount - includedTracksCap);
   const extraFestivalTracksUsd =
-    audienceTier && extraTracks > 0 ? extraTracks * audienceTier.extraTrackPriceUsd : 0;
+    audienceTier && overflowTracks > 0 ? overflowTracks * audienceTier.extraTrackPriceUsd : 0;
 
   const includedWordsAllowance =
-    category.id === 'festivals'
-      ? category.baseWords + extraTracks * FESTIVAL_INCLUDED_WORDS_PER_EXTRA_TRACK
-      : category.baseWords;
+    audienceTier ? audienceTier.includedWords : category.baseWords;
 
   const extraWords = Math.max(0, billedWords - includedWordsAllowance);
   let extraWordBlocks = 0;
@@ -648,18 +657,27 @@ export function calculateOrderQuote(params: {
     {
       label: baseTitle,
       detail: audienceTier
-        ? `Includes 1 track & up to ${category.baseWords} words · Single-event PA playback · Audition WAV + MP3`
+        ? `Includes up to ${audienceTier.includedTracks} cue-named artist tracks & ${audienceTier.includedWords} words · Live venue PA · Audition WAV + MP3`
         : 'Isolated Neutral English voiceover · 48kHz / 24-bit WAV + 320kbps MP3',
       amountUsd: effectiveBasePriceUsd,
     },
   ];
 
-  if (category.id === 'festivals' && extraTracks > 0 && audienceTier) {
-    lineItems.push({
-      label: `Additional Artist / Stage Tracks (+${extraTracks} tracks · ${trackCount} total)`,
-      detail: `+$${audienceTier.extraTrackPriceUsd}/track · Cue-named separate WAV cuts (+${extraTracks * FESTIVAL_INCLUDED_WORDS_PER_EXTRA_TRACK} bonus words included)`,
-      amountUsd: extraFestivalTracksUsd,
-    });
+  if (category.id === 'festivals' && audienceTier) {
+    if (overflowTracks > 0) {
+      lineItems.push({
+        label: `Extended Stage Lineup (+${overflowTracks} tracks beyond ${audienceTier.includedTracks} included)`,
+        detail: `${trackCount} total cue-named WAV cuts (+$${audienceTier.extraTrackPriceUsd}/overflow track)`,
+        amountUsd: extraFestivalTracksUsd,
+      });
+    } else if (trackCount > 1) {
+      lineItems.push({
+        label: `Separate Artist / Stage Tracks (${trackCount} cue-named cuts)`,
+        detail: `Up to ${audienceTier.includedTracks} separate WAV cuts included in package`,
+        amountUsd: 0,
+        includedTag: 'INCLUDED',
+      });
+    }
   }
 
   if (extraWordsUsd > 0) {

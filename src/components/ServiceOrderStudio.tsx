@@ -20,7 +20,6 @@ import {
   calculateOrderQuote,
   DELIVERABLE_FORMATS,
   FESTIVAL_AUDIENCE_TIERS,
-  FESTIVAL_INCLUDED_WORDS_PER_EXTRA_TRACK,
   getMinDeliveryDateIso,
   isRushEligible,
   isValidDeliveryDateIso,
@@ -69,25 +68,28 @@ const WORKFLOW_STEPS: { idx: WorkflowStepIndex; label: string }[] = [
 ];
 
 function buildFestivalCutOptions(
-  baseWords: number,
-  extraTrackPriceUsd: number
+  includedTracks: number,
+  overflowPriceUsd: number
 ): StudioSelectOption<string>[] {
   return [
     {
       value: '1',
       label: 'Single Continuous Track',
-      sublabel: `One opener, DJ drop, trailer, or promo read (${baseWords}w pool)`,
+      sublabel: `One opener, DJ drop, trailer, or promo read (up to ${includedTracks} tracks included in tier)`,
       badge: 'Included',
     },
     ...Array.from({ length: 19 }, (_, i) => {
       const count = i + 2;
-      const extraCost = (count - 1) * extraTrackPriceUsd;
-      const poolWords = baseWords + (count - 1) * FESTIVAL_INCLUDED_WORDS_PER_EXTRA_TRACK;
+      const overflowCount = Math.max(0, count - includedTracks);
+      const overflowCost = overflowCount * overflowPriceUsd;
       return {
         value: String(count),
         label: `${count} Separate Stage Tracks`,
-        sublabel: `+$${extraTrackPriceUsd}/extra cue-named WAV · ${poolWords}w pooled script`,
-        badge: `+$${extraCost}`,
+        sublabel:
+          overflowCost > 0
+            ? `${includedTracks} tracks included · +${overflowCount} overflow (+$${overflowPriceUsd}/extra cut)`
+            : `Cue-named separate WAV files (within ${includedTracks} included cuts)`,
+        badge: overflowCost > 0 ? `+$${overflowCost}` : 'Included',
       };
     }),
   ];
@@ -277,7 +279,6 @@ export function ServiceOrderStudio() {
   const [formError, setFormError] = useState<string | null>(null);
   const [historyClearedNotice, setHistoryClearedNotice] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [isGeneratingEstimate, setIsGeneratingEstimate] = useState(false);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [invoiceViewMode, setInvoiceViewMode] = useState<'sheet' | 'pdf'>('sheet');
   const [dispatchStatus, setDispatchStatus] = useState<OrderDispatchStatus>('syncing');
@@ -413,8 +414,8 @@ export function ServiceOrderStudio() {
     const tier =
       FESTIVAL_AUDIENCE_TIERS.find((a) => a.id === festivalAudienceId) ??
       FESTIVAL_AUDIENCE_TIERS[1];
-    return buildFestivalCutOptions(quote.category.baseWords, tier.extraTrackPriceUsd);
-  }, [festivalAudienceId, quote.category.baseWords]);
+    return buildFestivalCutOptions(tier.includedTracks, tier.extraTrackPriceUsd);
+  }, [festivalAudienceId]);
 
   const syncWordCountValue = (nextVal: number) => {
     setWordCount(nextVal);
@@ -649,7 +650,7 @@ export function ServiceOrderStudio() {
           }.`;
     }
     if (!clientSignatureDataUrl) {
-      return 'Please draw or type your signature before generating the booking PDF.';
+      return 'Please draw or type your signature before confirming your order and generating the invoice.';
     }
     if (!acceptedTerms) {
       return 'Please confirm acceptance of the Terms of Service & Privacy Policy.';
@@ -664,48 +665,6 @@ export function ServiceOrderStudio() {
     const res = await dispatchProtectedOrder(lastApiPayload, studioRefToken);
     setDispatchStatus(res.ok ? 'confirmed' : 'fallback');
     setDispatchErrorCode(res.ok ? null : res.error || 'sync_unavailable');
-  };
-
-  const handleDownloadQuickEstimate = async () => {
-    setFormError(null);
-    setIsGeneratingEstimate(true);
-    try {
-      const estimateId = generateInvoiceRef().replace('INV-', 'EST-');
-      const issueDate = formatIssueDate();
-      const { generateStudioInvoicePdf } = await import('../utils/invoicePdf');
-      const bytes = await generateStudioInvoicePdf({
-        invoiceId: estimateId,
-        issueDate,
-        clientName: clientName.trim(),
-        companyName: companyName.trim(),
-        clientEmail: clientEmail.trim(),
-        vatOrTaxId: vatOrTaxId.trim(),
-        clientSignatureDataUrl: null,
-        isEstimateOnly: true,
-        projectTitle: projectTitle.trim() || 'Session Quote Estimate',
-        deliveryDate: deliveryDate.trim(),
-        toneLabel: selectedTone.label,
-        formatLabel: selectedFormat.label,
-        scriptText,
-        pronunciationNotes,
-        referenceUrl,
-        quote,
-        metrics,
-      });
-      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
-      const pdfUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = pdfUrl;
-      a.download = `Scripten-Quote-Estimate-${estimateId}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 4000);
-    } catch {
-      setFormError('Could not prepare estimate PDF in browser.');
-    } finally {
-      setIsGeneratingEstimate(false);
-    }
   };
 
   const handleOrderAndInvoice = async () => {
@@ -819,7 +778,7 @@ export function ServiceOrderStudio() {
         studioTotalUsd: finalQuote.studioTotalUsd,
       });
 
-      const fileName = `Scripten-Studio-Statement-${invoiceId}.pdf`;
+      const fileName = `Scripten-Studio-Invoice-${invoiceId}.pdf`;
       const apiPayload: Record<string, unknown> = {
         invoiceId,
         acceptedTerms: true,
@@ -923,20 +882,20 @@ export function ServiceOrderStudio() {
       className="scroll-mt-14 border-b cinema-rule bg-[#050506] py-8 sm:py-16"
     >
       <div className="mx-auto max-w-[1200px] px-4 sm:px-8">
-        {/* Studio Booking Header */}
+        {/* Studio Order Header */}
         <div className="border-b cinema-rule pb-3.5 sm:pb-6">
           <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#FF4D4D] sm:text-[11px]">
-            04 &nbsp;·&nbsp; SESSION BOOKING &amp; STATEMENT PDF
+            04 &nbsp;·&nbsp; STUDIO ORDER &amp; INVOICE PDF
           </p>
           <h2
             id="order-heading"
             className="font-display mt-1 font-medium tracking-tight text-[#F4F1EE]"
             style={{ fontSize: 'clamp(1.65rem, 4.2vw, 3.2rem)', lineHeight: 1.02 }}
           >
-            Book Your <span className="font-normal italic text-[#FF4D4D]">Session.</span>
+            Confirm Your <span className="font-normal italic text-[#FF4D4D]">Order.</span>
           </h2>
           <p className="mt-1.5 hidden max-w-2xl text-sm leading-relaxed text-[#A89E9E] sm:block">
-            Set word count, licensing, and target delivery date — download your signed booking statement PDF while we email your Contra payment link.
+            Set word count, licensing, and target delivery date — confirm your order to download your signed Studio Invoice PDF while we email your Contra payment link.
           </p>
         </div>
 
@@ -1262,58 +1221,87 @@ export function ServiceOrderStudio() {
                           />
                         </div>
 
-                        <div className="rounded-[2px] border border-white/12 bg-[#050506] p-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span className="font-semibold uppercase tracking-[0.1em] text-[#F4F1EE]">
-                              Script Word Count
-                            </span>
-                            <span className="rounded-[2px] border border-emerald-500/35 bg-emerald-950/35 px-2 py-0.5 font-sans text-[11px] font-semibold tabular-nums text-emerald-300">
-                              {quote.billedWords} words (
-                              {quote.category.id === 'documentary'
-                                ? '+$18 per 100w · $15 >5k'
+                        <div className="rounded-[2px] border border-white/14 bg-[#050506] p-3.5">
+                          {(() => {
+                            const sliderMin = quote.category.baseWords;
+                            const sliderMax = quote.category.id === 'documentary' ? 8500 : 1500;
+                            const sliderVal = Math.min(sliderMax, Math.max(sliderMin, quote.billedWords));
+                            const sliderPct =
+                              sliderMax > sliderMin
+                                ? Math.max(
+                                    0,
+                                    Math.min(100, ((sliderVal - sliderMin) / (sliderMax - sliderMin)) * 100)
+                                  )
+                                : 0;
+                            const rateSublabel =
+                              quote.category.id === 'documentary'
+                                ? 'Included tier · +$18 per 100w ($15 >5k)'
                                 : quote.category.id === 'festivals'
-                                  ? `${quote.includedWordsAllowance}w pool · +$15 per 100w over`
-                                  : `+$${quote.category.extraWordPriceUsd} per ${quote.category.extraWordBlock}w`}
-                              )
-                            </span>
-                          </div>
-                          <div className="mt-2 flex items-center gap-2.5">
-                            <input
-                              type="range"
-                              min={quote.category.baseWords}
-                              max={quote.category.id === 'documentary' ? 8500 : 1500}
-                              step={quote.category.id === 'documentary' ? 100 : 25}
-                              value={Math.min(quote.category.id === 'documentary' ? 8500 : 1500, quote.billedWords)}
-                              aria-label="Adjust script word count"
-                              onChange={(e) => syncWordCountValue(Number(e.target.value))}
-                              className="h-1.5 flex-1 cursor-pointer accent-[#E61919]"
-                            />
-                            <input
-                              type="number"
-                              min={quote.category.baseWords}
-                              max={25000}
-                              value={wordCountInput}
-                              onChange={(e) => {
-                                const raw = e.target.value;
-                                setWordCountInput(raw);
-                                if (raw.trim() !== '') {
-                                  const parsed = Number(raw);
-                                  if (!Number.isNaN(parsed) && parsed >= 1) {
-                                    setWordCount(Math.min(25000, Math.round(parsed)));
-                                  }
-                                }
-                              }}
-                              onBlur={() => {
-                                const clamped = Math.max(
-                                  quote.category.baseWords,
-                                  Math.max(metrics.wordCount, wordCount || quote.category.baseWords)
-                                );
-                                syncWordCountValue(clamped);
-                              }}
-                              aria-label="Word count value"
-                              className="min-h-[38px] w-20 rounded-[2px] border border-white/18 bg-[#080506] px-2 text-center font-sans text-xs font-medium tabular-nums text-[#F4F1EE] focus:border-[#E61919] focus:outline-none sm:w-24 sm:text-sm"
-                            />
-                          </div>
+                                  ? 'Word pool · +$15 per 100w over'
+                                  : `Included tier · +$${quote.category.extraWordPriceUsd} per ${quote.category.extraWordBlock}w over`;
+
+                            return (
+                              <>
+                                <div className="flex items-center justify-between gap-3">
+                                  <div className="min-w-0 flex-1">
+                                    <span className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#F4F1EE]">
+                                      Script Word Count
+                                    </span>
+                                    <span className="mt-0.5 block text-[11.5px] font-medium text-amber-400">
+                                      {rateSublabel}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex h-12 shrink-0 items-center overflow-hidden rounded-[2px] border border-white/22 bg-[#080506] transition-colors focus-within:border-[#E61919]">
+                                    <input
+                                      type="number"
+                                      min={quote.category.baseWords}
+                                      max={25000}
+                                      value={wordCountInput}
+                                      onChange={(e) => {
+                                        const raw = e.target.value;
+                                        setWordCountInput(raw);
+                                        if (raw.trim() !== '') {
+                                          const parsed = Number(raw);
+                                          if (!Number.isNaN(parsed) && parsed >= 1) {
+                                            setWordCount(Math.min(25000, Math.round(parsed)));
+                                          }
+                                        }
+                                      }}
+                                      onBlur={() => {
+                                        const clamped = Math.max(
+                                          quote.category.baseWords,
+                                          Math.max(metrics.wordCount, wordCount || quote.category.baseWords)
+                                        );
+                                        syncWordCountValue(clamped);
+                                      }}
+                                      aria-label="Word count value"
+                                      className="h-full w-20 bg-transparent px-2 text-center font-sans text-xl font-bold tabular-nums text-[#F4F1EE] focus:outline-none [appearance:textfield] sm:w-24 sm:text-2xl [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                    />
+                                    <span className="flex h-full items-center border-l border-white/15 bg-white/[0.03] px-3 font-sans text-base font-bold tracking-wider text-[#FF4D4D] select-none sm:text-lg">
+                                      W
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="mt-3.5 px-0.5">
+                                  <input
+                                    type="range"
+                                    min={sliderMin}
+                                    max={sliderMax}
+                                    step={quote.category.id === 'documentary' ? 100 : 25}
+                                    value={sliderVal}
+                                    aria-label="Adjust script word count"
+                                    onChange={(e) => syncWordCountValue(Number(e.target.value))}
+                                    style={{
+                                      background: `linear-gradient(to right, #e61919 0%, #e61919 ${sliderPct}%, rgba(255,255,255,0.14) ${sliderPct}%, rgba(255,255,255,0.14) 100%)`,
+                                    }}
+                                    className="studio-range-slider"
+                                  />
+                                </div>
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
                     )}
@@ -1712,7 +1700,7 @@ export function ServiceOrderStudio() {
                                 Studio Net Total ({clientName || 'Client'})
                               </span>
                               <span className="text-[10.5px] text-[#A89E9E]">
-                                Up to {quote.billedWords} words
+                                Up to {Math.max(quote.billedWords, quote.includedWordsAllowance).toLocaleString('en-US')} words
                                 {categoryId === 'festivals' ? ` · ${quote.festivalTrackCount} cuts` : ''}
                               </span>
                             </div>
@@ -1720,32 +1708,20 @@ export function ServiceOrderStudio() {
                           </div>
 
                           <div className="rounded-[2px] border border-[#E61919]/40 bg-[#1A0507]/70 px-3 py-2 text-[11px] leading-snug text-[#D8D0CE]">
-                            Contra escrow checkout link + statement PDF sent to{' '}
+                            Contra checkout link + invoice emailed to{' '}
                             <strong className="text-[#F4F1EE]">{clientEmail || 'your email'}</strong> (est.{' '}
                             <strong className="text-[#FF4D4D]">
                               ${quote.contraFeeLowUsd}–${quote.contraFeeHighUsd}
                             </strong>{' '}
                             Contra + card/SEPA checkout fee).
                           </div>
-
-                          <button
-                            type="button"
-                            disabled={isGeneratingEstimate}
-                            onClick={handleDownloadQuickEstimate}
-                            className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-[2px] border border-white/18 bg-[#050506] px-3 text-[11px] font-semibold uppercase tracking-wider text-[#D8D0CE] hover:border-[#E61919] hover:text-white disabled:opacity-60"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                            <span>
-                              {isGeneratingEstimate ? 'Rendering Estimate...' : 'Download Quick Quote PDF (No Dispatch)'}
-                            </span>
-                          </button>
                         </div>
 
                         {/* DESKTOP (lg+): Specs Review */}
                         <div className="hidden space-y-3 lg:block">
                           <div className="border-b cinema-rule pb-2">
                             <h3 className="text-sm font-semibold uppercase tracking-[0.15em] text-[#F4F1EE]">
-                              Confirm Specifications &amp; Booking Terms
+                              Confirm Specifications &amp; Order Terms
                             </h3>
                           </div>
 
@@ -1758,7 +1734,7 @@ export function ServiceOrderStudio() {
                                   quote.audienceTier
                                     ? ` (${quote.audienceTier.label.split('—')[0].trim()})`
                                     : ''
-                                } · Up to ${quote.billedWords} words`,
+                                } · Up to ${Math.max(quote.billedWords, quote.includedWordsAllowance).toLocaleString('en-US')} words`,
                               ],
                               ...(categoryId === 'festivals'
                                 ? [
@@ -1812,7 +1788,7 @@ export function ServiceOrderStudio() {
 
                         {isInvoiceStale && (
                           <div className="rounded-[2px] border border-amber-500/50 bg-amber-950/35 px-3 py-2 text-[11px] text-amber-200">
-                            Session details updated — generate a fresh PDF statement to reflect your latest changes.
+                            Order details updated — confirm again to generate a fresh Studio Invoice PDF reflecting your latest changes.
                           </div>
                         )}
                       </div>
@@ -1894,10 +1870,10 @@ export function ServiceOrderStudio() {
                         <FileText className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           {isGenerating
-                            ? 'Preparing PDF...'
+                            ? 'Preparing Invoice...'
                             : isInvoiceStale
-                              ? 'Update Statement'
-                              : 'Confirm & Download PDF'}
+                              ? 'Update Invoice'
+                              : 'Confirm & Get Invoice'}
                         </span>
                       </button>
                     )}
@@ -1959,7 +1935,7 @@ export function ServiceOrderStudio() {
                         Studio Net Total
                       </span>
                       <span className="text-[11px] text-[#A89E9E]">
-                        Up to {quote.billedWords} words
+                        Up to {Math.max(quote.billedWords, quote.includedWordsAllowance).toLocaleString('en-US')} words
                         {categoryId === 'festivals'
                           ? ` · ${quote.festivalTrackCount} ${
                               quote.festivalTrackCount === 1 ? 'track' : 'tracks'
@@ -1996,24 +1972,10 @@ export function ServiceOrderStudio() {
                     <FileText className="h-4 w-4" />
                     <span>
                       {isGenerating
-                        ? 'Preparing Studio PDF...'
+                        ? 'Preparing Invoice...'
                         : isInvoiceStale
-                          ? 'Update Booking & PDF'
-                          : 'Confirm Booking & PDF'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isGeneratingEstimate}
-                    onClick={handleDownloadQuickEstimate}
-                    className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-[2px] border border-white/18 bg-[#050506] px-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D8D0CE] transition-colors hover:border-[#E61919] hover:text-white disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>
-                      {isGeneratingEstimate
-                        ? 'Rendering Quote PDF...'
-                        : 'Download Quick Estimate PDF (No Dispatch)'}
+                          ? 'Update Order & Invoice'
+                          : 'Confirm Order & Get Invoice'}
                     </span>
                   </button>
                 </div>
@@ -2042,20 +2004,20 @@ export function ServiceOrderStudio() {
               <div className="text-xs">
                 <p className="font-semibold text-[#F4F1EE]">
                   {isInvoiceStale
-                    ? 'Statement Outdated — '
+                    ? 'Invoice Outdated — '
                     : dispatchStatus === 'confirmed'
-                      ? 'Booking Logged & PDF Ready: '
+                      ? 'Order Confirmed & Invoice Ready: '
                       : dispatchStatus === 'fallback'
-                        ? 'PDF Downloaded (Manual Email Fallback Needed): '
-                        : 'Submitting Brief & Statement: '}
+                        ? 'Invoice Downloaded (Manual Send Needed): '
+                        : 'Submitting Order & Invoice: '}
                   {generatedInvoice.invoiceId} · ${generatedInvoice.snapshot.studioTotalUsd} USD
                 </p>
                 <p className="text-[#A89E9E]">
                   {isInvoiceStale
-                    ? 'Session edited. Click Confirm Booking & PDF to refresh.'
+                    ? 'Session edited. Click Confirm Order & Get Invoice to refresh.'
                     : dispatchStatus === 'fallback'
                       ? 'Could not reach instant studio sync — please attach downloaded PDF to scriptenagency@gmail.com.'
-                      : `Contra payment link will be sent to ${generatedInvoice.snapshot.clientEmail} · Due ${generatedInvoice.snapshot.deliveryDate}`}
+                      : `Contra checkout link will be sent to ${generatedInvoice.snapshot.clientEmail} · Due ${generatedInvoice.snapshot.deliveryDate}`}
                 </p>
               </div>
             </div>
@@ -2066,7 +2028,7 @@ export function ServiceOrderStudio() {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[2px] border border-[#E61919] bg-[#C41414] px-3.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[#E61919]"
               >
                 <Eye className="h-3.5 w-3.5" />
-                <span>Open Statement</span>
+                <span>Open Order &amp; Invoice</span>
               </button>
               <a
                 href={generatedInvoice.pdfUrl}
@@ -2074,7 +2036,7 @@ export function ServiceOrderStudio() {
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[2px] border border-white/20 bg-[#050506] px-3 text-[11px] font-semibold uppercase tracking-wider text-[#F4F1EE] hover:border-[#E61919]"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>PDF</span>
+                <span>Invoice PDF</span>
               </a>
             </div>
           </div>
@@ -2204,7 +2166,7 @@ export function ServiceOrderStudio() {
                               </div>
                               <div className="text-left sm:text-right">
                                 <p className="text-base font-bold tracking-wide text-white">
-                                  BOOKING STATEMENT
+                                  STUDIO INVOICE
                                 </p>
                                 <p className="text-[11px] font-bold text-[#FF5E5E]">
                                   REF: {generatedInvoice.invoiceId}
@@ -2213,7 +2175,7 @@ export function ServiceOrderStudio() {
                                   ISSUED: {generatedInvoice.issueDate} · QUOTE VALID 14 DAYS · USD
                                 </p>
                                 <span className="mt-1 inline-block border border-[#C41414] bg-[#36070A] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#FF5E5E]">
-                                  AWAITING PAYMENT · CONTRA LINK
+                                  ORDER CONFIRMED · PAY VIA CONTRA LINK
                                 </span>
                               </div>
                             </div>
@@ -2410,58 +2372,105 @@ export function ServiceOrderStudio() {
                       )}
                     </div>
 
-                    {/* SETTLEMENT CONSOLE (Truthful Delivery Telemetry!) */}
-                    <div className="order-1 flex flex-col justify-start gap-4 rounded-[2px] border border-white/12 bg-[#050506] p-5 lg:order-2 lg:col-span-5 lg:sticky lg:top-0 lg:self-start">
-                      <div className="space-y-3">
-                        <div>
-                          <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#FF4D4D]">
-                            {dispatchStatus === 'confirmed'
-                              ? 'Brief Logged · Statement Ready'
-                              : dispatchStatus === 'fallback'
-                                ? 'Manual Send Needed · Statement Ready'
-                                : 'Syncing Brief · Statement Ready'}
-                          </p>
-                          <div className="mt-1.5 flex items-baseline gap-2">
-                            <span className="text-xs uppercase tracking-wider text-[#A89E9E]">Total Due:</span>
-                            <PriceFigure amount={generatedInvoice.snapshot.studioTotalUsd} sizeClass="text-2xl" />
-                          </div>
-                          {dispatchStatus === 'fallback' ? (
-                            <div className="mt-2 space-y-2 rounded-[2px] border border-amber-500/45 bg-amber-950/30 p-3 text-xs leading-relaxed text-amber-100">
-                              <p>
-                                {formatOrderSyncError(dispatchErrorCode)} Your quote statement PDF is saved locally — retry sync below or email the brief directly to{' '}
-                                <strong className="text-white">scriptenagency@gmail.com</strong>.
-                              </p>
-                              <div className="flex flex-wrap gap-2">
-                                <button
-                                  type="button"
-                                  onClick={handleRetryDispatch}
-                                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-amber-400/60 bg-amber-500/20 px-3 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-amber-500/35"
-                                >
-                                  <RotateCcw className="h-3 w-3" />
-                                  <span>Retry Server Sync</span>
-                                </button>
-                                <a
-                                  href={`mailto:scriptenagency@gmail.com?subject=${encodeURIComponent(
-                                    `Voice Booking ${generatedInvoice.invoiceId} — ${generatedInvoice.snapshot.projectTitle}`
-                                  )}&body=${encodeURIComponent(
-                                    `${generatedInvoice.briefText}\n\n[Note: Please attach downloaded ${generatedInvoice.fileName}]`
-                                  )}`}
-                                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-white/25 bg-black/50 px-3 text-[11px] font-semibold uppercase tracking-wider text-white hover:border-[#FF4D4D]"
-                                >
-                                  <span>Email Brief Directly →</span>
-                                </a>
-                              </div>
-                            </div>
-                          ) : (
-                            <p className="mt-2 text-xs leading-relaxed text-[#A89E9E]">
-                              Your signed booking statement (<strong className="text-[#F4F1EE]">{generatedInvoice.invoiceId}</strong>) is ready.{' '}
+                    {/* SETTLEMENT CONSOLE (Clean Single-Invoice Order Confirmation Timeline!) */}
+                    <div className="order-1 flex flex-col justify-start gap-4 rounded-[2px] border border-white/14 bg-[#050506] p-5 lg:order-2 lg:col-span-5 lg:sticky lg:top-0 lg:self-start">
+                      <div className="space-y-4">
+                        <div className="border-b cinema-rule pb-3.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#FF4D4D]">
                               {dispatchStatus === 'confirmed'
-                                ? 'Our studio received your brief — we will email your Contra payment link directly to '
-                                : 'Syncing brief with our studio desk — once confirmed, we will email your Contra payment link to '}
-                              <strong className="text-[#F4F1EE]">{generatedInvoice.snapshot.clientEmail}</strong>.
+                                ? 'Order Confirmed · Desk Notified'
+                                : dispatchStatus === 'fallback'
+                                  ? 'Manual Send Needed · Invoice Ready'
+                                  : 'Syncing Order · Invoice Ready'}
                             </p>
-                          )}
+                            <span className="shrink-0 whitespace-nowrap rounded-[2px] border border-white/15 px-2 py-0.5 font-sans text-[10px] font-semibold tabular-nums tracking-wider text-[#D8D0CE]">
+                              Due {generatedInvoice.snapshot.deliveryDate}
+                            </span>
+                          </div>
+                          <div className="mt-2 flex items-baseline justify-between gap-2">
+                            <span className="text-xs uppercase tracking-wider text-[#A89E9E]">
+                              Invoice Total
+                            </span>
+                            <PriceFigure amount={generatedInvoice.snapshot.studioTotalUsd} sizeClass="text-3xl" />
+                          </div>
+                          <p className="mt-1 text-[11px] text-[#A89E9E]">
+                            Est. Contra Checkout (+${generatedInvoice.snapshot.contraFeeLowUsd}–$
+                            {generatedInvoice.snapshot.contraFeeHighUsd} buyer fee):{' '}
+                            <strong className="text-[#F4F1EE]">
+                              ${generatedInvoice.snapshot.estTotalWithContraLowUsd}–$
+                              {generatedInvoice.snapshot.estTotalWithContraHighUsd}
+                            </strong>
+                          </p>
                         </div>
+
+                        {dispatchStatus === 'fallback' ? (
+                          <div className="space-y-2 rounded-[2px] border border-amber-500/45 bg-amber-950/30 p-3 text-xs leading-relaxed text-amber-100">
+                            <p>
+                              {formatOrderSyncError(dispatchErrorCode)} Your invoice PDF is saved locally — retry sync below or email it directly to{' '}
+                              <strong className="text-white">scriptenagency@gmail.com</strong>.
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={handleRetryDispatch}
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-amber-400/60 bg-amber-500/20 px-3 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-amber-500/35"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>Retry Server Sync</span>
+                              </button>
+                              <a
+                                href={`mailto:scriptenagency@gmail.com?subject=${encodeURIComponent(
+                                  `Voice Order ${generatedInvoice.invoiceId} — ${generatedInvoice.snapshot.projectTitle}`
+                                )}&body=${encodeURIComponent(
+                                  `${generatedInvoice.briefText}\n\n[Note: Please attach downloaded ${generatedInvoice.fileName}]`
+                                )}`}
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-white/25 bg-black/50 px-3 text-[11px] font-semibold uppercase tracking-wider text-white hover:border-[#FF4D4D]"
+                              >
+                                <span>Email Brief Directly →</span>
+                              </a>
+                            </div>
+                          </div>
+                        ) : (
+                          <ol className="space-y-2.5 text-xs">
+                            <li className="flex items-start gap-2.5 rounded-[2px] border border-white/10 bg-white/[0.02] p-2.5">
+                              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] bg-emerald-950/90 font-sans text-[10px] font-bold text-emerald-300">
+                                01
+                              </span>
+                              <div>
+                                <p className="font-semibold text-[#F4F1EE]">Single Invoice &amp; Scope Locked</p>
+                                <p className="mt-0.5 text-[11px] leading-snug text-[#A89E9E]">
+                                  Invoice <strong className="text-[#D8D0CE]">{generatedInvoice.invoiceId}</strong> is archived with our studio and copied to{' '}
+                                  <strong className="text-[#D8D0CE]">{generatedInvoice.snapshot.clientEmail}</strong>.
+                                </p>
+                              </div>
+                            </li>
+                            <li className="flex items-start gap-2.5 rounded-[2px] border border-[#E61919]/35 bg-[#160507]/60 p-2.5">
+                              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] bg-[#240406] font-sans text-[10px] font-bold text-[#FF4D4D]">
+                                02
+                              </span>
+                              <div>
+                                <p className="font-semibold text-[#F4F1EE]">Contra Escrow Checkout Link</p>
+                                <p className="mt-0.5 text-[11px] leading-snug text-[#D8D0CE]">
+                                  We review availability &amp; send your Contra link to pay via card, SEPA, or ACH. Contra issues your official Paid receipt automatically on payment.
+                                </p>
+                              </div>
+                            </li>
+                            <li className="flex items-start gap-2.5 rounded-[2px] border border-white/10 bg-white/[0.02] p-2.5">
+                              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] bg-white/10 font-sans text-[10px] font-bold text-[#F4F1EE]">
+                                03
+                              </span>
+                              <div>
+                                <p className="font-semibold text-[#F4F1EE]">
+                                  Master Delivery ({generatedInvoice.snapshot.turnaroundShort})
+                                </p>
+                                <p className="mt-0.5 text-[11px] leading-snug text-[#A89E9E]">
+                                  48kHz / 24-bit WAV + MP3 delivered by {generatedInvoice.snapshot.deliveryDate} (2 pickup rounds included).
+                                </p>
+                              </div>
+                            </li>
+                          </ol>
+                        )}
 
                         <div className="space-y-2.5 pt-1">
                           <a
@@ -2470,14 +2479,14 @@ export function ServiceOrderStudio() {
                             className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[2px] border border-[#E61919] bg-[#C41414] px-4 text-xs font-semibold uppercase tracking-[0.14em] text-white transition-colors hover:bg-[#E61919]"
                           >
                             <Download className="h-4 w-4 shrink-0" />
-                            <span>Download Signed PDF</span>
+                            <span>Download Invoice PDF</span>
                           </a>
 
                           <a
                             href="https://contra.com/scripten"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[2px] border border-white/25 bg-[#0A0506] px-4 text-xs font-semibold uppercase tracking-[0.14em] text-[#F4F1EE] transition-colors hover:border-[#FF4D4D] hover:text-[#FF4D4D]"
+                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[2px] border border-white/20 bg-[#0A0506] px-4 text-xs font-semibold uppercase tracking-[0.14em] text-[#F4F1EE] transition-colors hover:border-[#FF4D4D] hover:text-[#FF4D4D]"
                           >
                             <span>View Contra Studio Profile</span>
                             <ExternalLink className="h-3.5 w-3.5" />
@@ -2485,7 +2494,7 @@ export function ServiceOrderStudio() {
                         </div>
 
                         <p className="text-[11px] text-[#A89E9E]">
-                          Direct booking desk:{' '}
+                          Direct studio desk:{' '}
                           <a
                             href="mailto:scriptenagency@gmail.com"
                             className="text-[#FF4D4D] underline underline-offset-2"
@@ -2498,10 +2507,10 @@ export function ServiceOrderStudio() {
                       <button
                         type="button"
                         onClick={() => setIsInvoiceModalOpen(false)}
-                        className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-[2px] border border-white/15 text-xs font-medium uppercase tracking-wider text-[#A89E9E] transition-colors hover:border-white/40 hover:text-white"
+                        className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-[2px] border border-white/15 text-xs font-medium uppercase tracking-wider text-[#A89E9E] transition-colors hover:border-white/40 hover:text-white"
                       >
                         <ArrowLeft className="h-3.5 w-3.5" />
-                        <span>Back to Session Builder</span>
+                        <span>Back to Configurator</span>
                       </button>
                     </div>
                   </div>

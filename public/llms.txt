@@ -12,12 +12,12 @@
 
 ## Session Rates (USD)
 - **Ads & Commercials:** `$120` base (up to 150 words), `+$12` per additional 50-word block.
-- **Festivals & Live Events (Crowd & Track Scaled):**
-  - Up to 1,000 Guests (Club / Intimate Venue): `$140` base (150w) + `$20` per additional artist/stage track
-  - 1,000 – 3,000 Guests (Regional Event / Stage): `$250` base (150w) + `$30` per additional artist/stage track
-  - 3,000 – 7,500 Guests (Major Festival ~5k Crowd): `$380` base (150w) + `$40` per additional artist/stage track
-  - 7,500 – 20,000+ Guests (Arena / Mega Mainstage): `$620` base (150w) + `$60` per additional artist/stage track
-  - Each extra track adds 75 bonus script words to the included word pool (`+$15` per 100 words beyond pool).
+- **Festivals & Live Events (All-In Package Tiers):**
+  - Up to 1,000 Guests (Club / Intimate Venue): `$150` package (includes up to 3 artist/stage tracks & 300 words)
+  - 1,000 – 3,000 Guests (Regional Event / Stage): `$300` package (includes up to 5 artist/stage tracks & 500 words)
+  - 3,000 – 7,500 Guests (Major Festival ~5k Crowd): `$500` package (includes up to 8 artist/stage tracks & 800 words)
+  - 7,500 – 20,000+ Guests (Arena / Mega Mainstage): `$790` package (includes up to 12 artist/stage tracks & 1,200 words)
+  - Overflow beyond package allowance: `+$25` per extra artist/stage track and `+$15` per 100 extra words.
 - **Documentary & Film Narration:** `$140` base (up to 500 words), `+$18` per 100 words (501–5,000w), `+$15` per 100 words above 5,000w.
 
 ## Usage Licensing & Optional Add-Ons

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { trapTabInsideContainer } from '../utils/focusTrap';
@@ -22,15 +22,71 @@ interface StudioSelectProps<T extends string> {
   badgeTone?: StudioBadgeTone;
 }
 
-const BADGE_CLASSES: Record<StudioBadgeTone, string> = {
-  green: 'border border-emerald-500/40 bg-emerald-950/45 text-emerald-300',
-  white: 'border border-white/25 bg-white/10 text-white',
-  red: 'border border-[#E61919]/45 bg-[#240406] text-[#FF4D4D]',
-};
+type ModalPhase = 'closed' | 'entering' | 'open' | 'closing';
+
+function renderStructuredPriceBadge(badge: string, tone: StudioBadgeTone, compact = false) {
+  const clean = badge.trim();
+  const isIncluded = /^included$/i.test(clean);
+  if (isIncluded) {
+    return (
+      <div className="flex flex-col items-center justify-center text-center leading-none">
+        <span
+          className={`font-sans font-bold tracking-tight tabular-nums text-emerald-400 ${
+            compact ? 'text-sm' : 'text-lg sm:text-xl'
+          }`}
+        >
+          $0
+        </span>
+        <span className="mt-0.5 text-[8.5px] font-semibold uppercase tracking-[0.14em] text-emerald-300/85">
+          Included
+        </span>
+      </div>
+    );
+  }
+
+  const fromMatch = /^from\s+(.+)$/i.exec(clean);
+  const priceToken = fromMatch ? fromMatch[1] : clean;
+  const priceMatch = /^([+-]?\$?)(\d[\d,]*)(.*)$/.exec(priceToken);
+
+  const toneColor =
+    tone === 'green' ? 'text-emerald-300' : tone === 'red' ? 'text-[#FF4D4D]' : 'text-[#F4F1EE]';
+
+  if (priceMatch) {
+    const [, prefix, digits, suffix] = priceMatch;
+    return (
+      <div className="flex flex-col items-center justify-center text-center leading-none">
+        {fromMatch && (
+          <span className="mb-0.5 text-[8.5px] font-semibold uppercase tracking-[0.14em] text-[#A89E9E]">
+            From
+          </span>
+        )}
+        <span
+          className={`inline-flex items-baseline gap-0.5 font-sans font-bold tracking-tight tabular-nums ${toneColor} ${
+            compact ? 'text-sm sm:text-base' : 'text-lg sm:text-xl'
+          }`}
+        >
+          {prefix && (
+            <span className={compact ? 'text-[11px] font-semibold' : 'text-xs sm:text-sm font-semibold opacity-85'}>
+              {prefix}
+            </span>
+          )}
+          <span>{digits}</span>
+          {suffix && <span className="text-[10px] font-semibold opacity-80">{suffix}</span>}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <span className={`font-sans text-xs font-bold uppercase tracking-wider tabular-nums ${toneColor}`}>
+      {clean}
+    </span>
+  );
+}
 
 /**
- * Studio selector opening a centered blurred-backdrop dialog with full keyboard navigation
- * (Escape, ArrowUp/ArrowDown, Tab trap) and instant selection.
+ * Studio selector opening as an origin-morphed centered window-dropdown (GPU FLIP transform
+ * from the exact trigger rect -> center screen, and smooth reverse shrink back on close).
  */
 export function StudioSelect<T extends string>({
   label,
@@ -40,23 +96,119 @@ export function StudioSelect<T extends string>({
   required = false,
   badgeTone = 'green',
 }: StudioSelectProps<T>) {
-  const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<ModalPhase>('closed');
+  const [backdropVisible, setBackdropVisible] = useState(false);
   const dialogCardRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const originRectRef = useRef<DOMRect | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const btnId = useId();
   const titleId = useId();
 
   const selected = options.find((o) => o.value === value) ?? options[0];
-  const badgeStyle = BADGE_CLASSES[badgeTone];
+  const isMounted = phase !== 'closed';
+  const isInteractiveOpen = phase === 'entering' || phase === 'open';
 
-  const closeModal = () => {
-    setOpen(false);
-    triggerRef.current?.focus?.({ preventScroll: true });
+  const getMorphVector = useCallback(() => {
+    const card = dialogCardRef.current;
+    const origin = originRectRef.current ?? triggerRef.current?.getBoundingClientRect() ?? null;
+    if (!card || !origin) return null;
+    const cardRect = card.getBoundingClientRect();
+    if (cardRect.width <= 0 || cardRect.height <= 0) return null;
+    const dx = origin.left + origin.width / 2 - (cardRect.left + cardRect.width / 2);
+    const dy = origin.top + origin.height / 2 - (cardRect.top + cardRect.height / 2);
+    const sx = Math.max(0.28, Math.min(1, origin.width / cardRect.width));
+    const sy = Math.max(0.11, Math.min(0.45, origin.height / cardRect.height));
+    return { dx, dy, sx, sy };
+  }, []);
+
+  const openModal = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    originRectRef.current = triggerRef.current?.getBoundingClientRect() ?? null;
+    setBackdropVisible(false);
+    setPhase('entering');
   };
 
+  const closeModal = useCallback(() => {
+    if (phase === 'closed' || phase === 'closing') return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || !dialogCardRef.current) {
+      setBackdropVisible(false);
+      setPhase('closed');
+      triggerRef.current?.focus?.({ preventScroll: true });
+      return;
+    }
+
+    originRectRef.current = triggerRef.current?.getBoundingClientRect() ?? originRectRef.current;
+    const vec = getMorphVector();
+    const card = dialogCardRef.current;
+    setPhase('closing');
+    setBackdropVisible(false);
+
+    card.style.transition =
+      'transform 190ms cubic-bezier(0.32, 0, 0.67, 0), opacity 165ms ease-in';
+    if (vec) {
+      card.style.transform = `translate3d(${vec.dx}px, ${vec.dy}px, 0) scale(${vec.sx}, ${vec.sy})`;
+    } else {
+      card.style.transform = 'translate3d(0, 14px, 0) scale(0.92)';
+    }
+    card.style.opacity = '0';
+
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setPhase('closed');
+      triggerRef.current?.focus?.({ preventScroll: true });
+    }, 195);
+  }, [getMorphVector, phase]);
+
+  useLayoutEffect(() => {
+    if (phase !== 'entering' || !dialogCardRef.current) return;
+    const card = dialogCardRef.current;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      card.style.transition = '';
+      card.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      card.style.opacity = '1';
+      setBackdropVisible(true);
+      setPhase('open');
+      return;
+    }
+
+    const vec = getMorphVector();
+    card.style.transition = 'none';
+    if (vec) {
+      card.style.transform = `translate3d(${vec.dx}px, ${vec.dy}px, 0) scale(${vec.sx}, ${vec.sy})`;
+    } else {
+      card.style.transform = 'translate3d(0, 16px, 0) scale(0.9)';
+    }
+    card.style.opacity = '0.18';
+    void card.offsetWidth;
+
+    const rafId = requestAnimationFrame(() => {
+      if (!dialogCardRef.current) return;
+      dialogCardRef.current.style.transition =
+        'transform 290ms cubic-bezier(0.16, 1, 0.3, 1), opacity 210ms ease-out';
+      dialogCardRef.current.style.transform = 'translate3d(0, 0, 0) scale(1, 1)';
+      dialogCardRef.current.style.opacity = '1';
+      setBackdropVisible(true);
+      setPhase('open');
+    });
+
+    return () => cancelAnimationFrame(rafId);
+  }, [getMorphVector, phase]);
+
   useEffect(() => {
-    if (!open) return;
+    return () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isInteractiveOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const releaseInert = acquireStageInert();
@@ -67,13 +219,12 @@ export function StudioSelect<T extends string>({
     );
     const focusTimer = window.setTimeout(() => {
       optionRefs.current[selectedIdx]?.focus();
-    }, 25);
+    }, 35);
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        setOpen(false);
-        triggerRef.current?.focus?.({ preventScroll: true });
+        closeModal();
         return;
       }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -96,7 +247,7 @@ export function StudioSelect<T extends string>({
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
     };
-  }, [open, options, value]);
+  }, [closeModal, isInteractiveOpen, options, value]);
 
   return (
     <div className="relative">
@@ -112,26 +263,17 @@ export function StudioSelect<T extends string>({
         id={btnId}
         type="button"
         aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-        className={`flex min-h-[42px] w-full items-center justify-between gap-2.5 rounded-[2px] border px-3 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:min-h-[46px] sm:px-3.5 ${
-          open
+        aria-expanded={isInteractiveOpen}
+        onClick={openModal}
+        className={`flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-[2px] border px-3 py-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:min-h-[48px] sm:px-3.5 ${
+          isInteractiveOpen
             ? 'border-[#E61919] bg-[#160507]'
-            : 'border-white/18 bg-[#050506] hover:border-[#E61919]/70'
+            : 'border-white/18 bg-[#050506] hover:border-[#E61919]/75'
         }`}
       >
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="truncate text-xs font-medium text-[#F4F1EE] sm:text-sm">
-              {selected.label}
-            </span>
-            {selected.badge && (
-              <span
-                className={`shrink-0 rounded-[2px] px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider ${badgeStyle}`}
-              >
-                {selected.badge}
-              </span>
-            )}
+          <span className="block truncate text-xs font-medium text-[#F4F1EE] sm:text-sm">
+            {selected.label}
           </span>
           {selected.sublabel && (
             <span className="mt-0.5 hidden truncate text-[10.5px] text-[#A89E9E] sm:block">
@@ -140,14 +282,20 @@ export function StudioSelect<T extends string>({
           )}
         </span>
 
+        {selected.badge && (
+          <span className="shrink-0 border-l border-white/15 pl-3 pr-0.5">
+            {renderStructuredPriceBadge(selected.badge, badgeTone, true)}
+          </span>
+        )}
+
         <ChevronDown
           className={`h-4 w-4 shrink-0 text-[#FF4D4D] transition-transform duration-200 ${
-            open ? 'rotate-180' : ''
+            isInteractiveOpen ? 'rotate-180' : ''
           }`}
         />
       </button>
 
-      {open &&
+      {isMounted &&
         createPortal(
           <div
             role="dialog"
@@ -157,11 +305,16 @@ export function StudioSelect<T extends string>({
             onClick={(e) => {
               if (e.target === e.currentTarget) closeModal();
             }}
+            style={{
+              opacity: backdropVisible ? 1 : 0,
+              transition: 'opacity 220ms cubic-bezier(0.16, 1, 0.3, 1)',
+            }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
           >
             <div
               ref={dialogCardRef}
-              className="flex max-h-[84dvh] w-full max-w-lg flex-col overflow-hidden rounded-[2px] border border-[#E61919]/65 bg-[#080405] shadow-[0_24px_80px_rgba(0,0,0,0.95)]"
+              style={{ transformOrigin: 'center center', willChange: 'transform, opacity' }}
+              className="flex max-h-[84dvh] w-full max-w-xl flex-col overflow-hidden rounded-[2px] border border-[#E61919]/70 bg-[#080405] shadow-[0_28px_90px_rgba(0,0,0,0.96)]"
             >
               <div className="flex shrink-0 items-center justify-between border-b cinema-rule bg-[#0B0506] px-4 py-3 sm:px-5">
                 <div>
@@ -200,22 +353,18 @@ export function StudioSelect<T extends string>({
                           onChange(opt.value);
                           closeModal();
                         }}
-                        className={`flex w-full items-start justify-between gap-3 rounded-[2px] border px-3.5 py-3 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] ${
+                        className={`flex w-full items-stretch justify-between overflow-hidden rounded-[2px] border text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] ${
                           isSelected
                             ? 'border-[#E61919] bg-[#240406]/70 text-white'
-                            : 'border-white/10 bg-[#050506] text-[#D8D0CE] hover:border-white/30 hover:bg-white/[0.04] hover:text-white'
+                            : 'border-white/12 bg-[#050506] text-[#D8D0CE] hover:border-white/30 hover:bg-white/[0.03] hover:text-white'
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-medium text-[#F4F1EE]">{opt.label}</span>
-                            {opt.badge && (
-                              <span
-                                className={`rounded-[2px] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${badgeStyle}`}
-                              >
-                                {opt.badge}
-                              </span>
+                        <div className="min-w-0 flex-1 px-3.5 py-3">
+                          <div className="flex items-center gap-2">
+                            {isSelected && (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                             )}
+                            <span className="text-sm font-medium text-[#F4F1EE]">{opt.label}</span>
                           </div>
                           {opt.sublabel && (
                             <p className="mt-1 text-xs leading-snug text-[#A89E9E]">
@@ -224,8 +373,16 @@ export function StudioSelect<T extends string>({
                           )}
                         </div>
 
-                        {isSelected && (
-                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                        {opt.badge && (
+                          <div
+                            className={`flex w-[92px] shrink-0 items-center justify-center border-l px-2.5 py-3 sm:w-[112px] ${
+                              isSelected
+                                ? 'border-[#E61919]/50 bg-[#140304]/80'
+                                : 'border-white/12 bg-white/[0.02]'
+                            }`}
+                          >
+                            {renderStructuredPriceBadge(opt.badge, badgeTone, false)}
+                          </div>
                         )}
                       </button>
                     </li>

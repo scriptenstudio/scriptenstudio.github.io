@@ -385,7 +385,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   drawRightOn(
     page,
-    payload.isEstimateOnly ? 'QUOTE ESTIMATE' : 'BOOKING STATEMENT',
+    payload.isEstimateOnly ? 'QUOTE ESTIMATE' : 'STUDIO INVOICE',
     RIGHT_EDGE,
     height - 34,
     15.2,
@@ -405,7 +405,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   const pillLabel = payload.isEstimateOnly
     ? 'UNCONFIRMED QUOTE · ESTIMATE ONLY'
-    : 'AWAITING PAYMENT · CONTRA LINK';
+    : 'ORDER CONFIRMED · PAY VIA CONTRA LINK';
   const pillW = safeMeasure(fontBold, pillLabel, 6.2) + 14;
   page.drawRectangle({
     x: RIGHT_EDGE - pillW,
@@ -596,9 +596,9 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   // 4. FINANCIAL TOTALS + CONTRA WORKFLOW
   const contraSteps = [
-    `1. Studio Review: We confirm your brief (${payload.invoiceId}) & script timing for ${dueDisplay}.`,
-    `2. Checkout Dispatch: A secure Contra payment link is emailed to ${safeEmail}.`,
-    `3. Platform Processing: Est. $${payload.quote.contraFeeLowUsd}–$${payload.quote.contraFeeHighUsd} USD Contra platform & card/SEPA fee added at checkout (est. $${payload.quote.estTotalWithContraLowUsd}–$${payload.quote.estTotalWithContraHighUsd} total).`,
+    `1. Studio Confirmation: Brief (${payload.invoiceId}) & script timing confirmed for ${dueDisplay}.`,
+    `2. Contra Payment Link: A secure checkout link is emailed to ${safeEmail} (Card, SEPA, or ACH).`,
+    `3. Single-Invoice Settlement: Est. $${payload.quote.contraFeeLowUsd}–$${payload.quote.contraFeeHighUsd} Contra fee applies at checkout (est. $${payload.quote.estTotalWithContraLowUsd}–$${payload.quote.estTotalWithContraHighUsd} total). Contra issues your official Paid receipt automatically upon payment.`,
   ];
   const wrappedContra: string[] = [];
   for (const s of contraSteps) {
