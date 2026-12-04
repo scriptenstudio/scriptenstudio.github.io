@@ -4,6 +4,7 @@ import {
   isAllowedOrigin,
   isCrossSiteFetch,
   jsonNoStore,
+  sha256HexEdge,
   signChallengeToken,
   type ShieldSecretEnv,
 } from '../../shared/edgeShieldCrypto';
@@ -40,12 +41,15 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   const now = Date.now();
   const expiresAt = now + SILENT_SHIELD_TTL_MS;
+  const ipTag = (await sha256HexEdge(`ip:${clientIp}`)).slice(0, 12);
+
   const challengeToken = await signChallengeToken(env, {
     v: 1,
     n: crypto.randomUUID(),
     iat: now,
     exp: expiresAt,
     d: difficulty,
+    ipTag,
   });
 
   if (!challengeToken) {

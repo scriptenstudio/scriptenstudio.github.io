@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Eraser, Keyboard, PenLine, X } from 'lucide-react';
 import { trapTabInsideContainer } from '../utils/focusTrap';
+import { acquireStageInert } from '../utils/modalInert';
 
 interface SignatureCanvasProps {
   signerName: string;
@@ -57,19 +58,21 @@ export function SignatureCanvas({
   const typedInputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawingRef = useRef(false);
+  const userEditedTypedRef = useRef(false);
 
   useEffect(() => {
-    if (signerName.trim() && !typedName.trim()) {
+    if (!userEditedTypedRef.current) {
       setTypedName(signerName.slice(0, 48));
     }
-  }, [signerName, typedName]);
+  }, [signerName]);
 
   useEffect(() => {
     if (!modalOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const releaseInert = acquireStageInert();
 
-    if (!typedName.trim() && signerName.trim()) {
+    if (!userEditedTypedRef.current && signerName.trim()) {
       setTypedName(signerName.slice(0, 48));
     }
 
@@ -92,10 +95,11 @@ export function SignatureCanvas({
     document.addEventListener('keydown', onKey);
     return () => {
       window.clearTimeout(focusTimer);
+      releaseInert();
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
     };
-  }, [modalOpen, mode, signerName, typedName]);
+  }, [modalOpen, mode, signerName]);
 
   // Repaint existing signature bitmap safely whenever draw canvas mounts
   useEffect(() => {
@@ -385,7 +389,11 @@ export function SignatureCanvas({
                         type="text"
                         maxLength={48}
                         value={typedName}
-                        onChange={(e) => setTypedName(e.target.value)}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          userEditedTypedRef.current = next.trim().length > 0;
+                          setTypedName(next);
+                        }}
                         placeholder="e.g. Jordan Taylor"
                         className="min-h-[44px] w-full rounded-[2px] border border-white/20 bg-[#050506] px-3 text-sm text-[#F4F1EE] placeholder:text-[#6B6262] focus:border-[#E61919] focus:outline-none"
                       />

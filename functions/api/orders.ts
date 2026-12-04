@@ -3,11 +3,11 @@ import {
   calculateOrderQuote,
   clampString,
   DELIVERABLE_FORMATS,
+  isValidDeliveryDateIso,
   isValidHttpUrl,
   isValidSingleEmail,
   ORDER_INPUT_LIMITS,
   parseScriptMetrics,
-  sanitizeSheetCell,
   VOCAL_TONES,
   type AddonId,
   type DeliverableFormatId,
@@ -42,37 +42,6 @@ interface PagesContext {
   env: PagesEnv;
 }
 
-function isValidPdfBase64(b64: string): boolean {
-  if (!b64 || b64.length > 1_750_000) return false;
-  if (!/^[A-Za-z0-9+/=]+$/.test(b64)) return false;
-  try {
-    const head = atob(b64.slice(0, 16));
-    return head.startsWith('%PDF-');
-  } catch {
-    return false;
-  }
-}
-
-async function verifyLegacyTurnstile(
-  secret: string | undefined,
-  token: string,
-  ip: string
-): Promise<boolean> {
-  if (!secret || !token) return false;
-  try {
-    const body = new URLSearchParams({ secret, response: token, remoteip: ip });
-    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      body,
-    });
-    if (!res.ok) return false;
-    const outcome = (await res.json()) as { success?: boolean };
-    return Boolean(outcome.success);
-  } catch {
-    return false;
-  }
-}
-
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { request, env } = context;
 
@@ -81,8 +50,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return jsonNoStore({ ok: false, error: 'forbidden_origin' }, 403);
   }
 
+  if (!env.GAS_WEBHOOK_URL || !env.GAS_SHARED_SECRET) {
+    return jsonNoStore({ ok: false, error: 'webhook_not_configured' }, 503);
+  }
+
   const contentLength = Number(request.headers.get('Content-Length') || 0);
-  if (contentLength > 2_500_000) {
+  if (contentLength > 600_000) {
     return jsonNoStore({ ok: false, error: 'payload_too_large' }, 413);
   }
 
@@ -95,7 +68,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   let body: Record<string, unknown>;
   try {
     const rawText = await request.text();
-    if (rawText.length > 2_500_000) {
+    if (rawText.length > 600_000) {
       return jsonNoStore({ ok: false, error: 'payload_too_large' }, 413);
     }
     const parsed = JSON.parse(rawText);
@@ -124,49 +97,42 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const clientEmail = clampString(clientInput.email, ORDER_INPUT_LIMITS.clientEmail);
   const rawInvoiceId = clampString(body.invoiceId, 40).toUpperCase();
 
-  // Verify invisible HMAC-signed proof-of-work shield (or active legacy Turnstile token during rollout)
+  // Verify invisible IP-bound HMAC + payload-bound proof-of-work challenge
   const challengeToken = clampString(body.challengeToken, 2048);
   const powNonce = clampString(body.powNonce, 64);
-  const legacyTurnstileToken = clampString(body.turnstileToken, 2048);
-
-  let challengeNonceForUpstream = '';
-
-  if (challengeToken) {
-    const verified = await verifyChallengeToken(env, challengeToken);
-    if (!verified.ok) {
-      const status = verified.error === 'shield_not_configured' ? 503 : 403;
-      return jsonNoStore({ ok: false, error: verified.error }, status);
-    }
-
-    if (await isNonceBurned(verified.payload.n)) {
-      return jsonNoStore({ ok: false, error: 'challenge_replay' }, 403);
-    }
-
-    if (!powNonce || !rawInvoiceId || !clientEmail) {
-      return jsonNoStore({ ok: false, error: 'challenge_pow_invalid' }, 403);
-    }
-
-    const powDigest = await sha256HexEdge(
-      buildPowChallengeInput(challengeToken, rawInvoiceId, clientEmail, powNonce)
-    );
-    if (!hasLeadingZeroBits(powDigest, verified.payload.d)) {
-      return jsonNoStore({ ok: false, error: 'challenge_pow_invalid' }, 403);
-    }
-
-    challengeNonceForUpstream = verified.payload.n;
-    await markNonceBurned(verified.payload.n);
-  } else if (legacyTurnstileToken && env.TURNSTILE_SECRET_KEY) {
-    const legacyOk = await verifyLegacyTurnstile(
-      env.TURNSTILE_SECRET_KEY,
-      legacyTurnstileToken,
-      clientIp
-    );
-    if (!legacyOk) {
-      return jsonNoStore({ ok: false, error: 'shield_verification_failed' }, 403);
-    }
-  } else {
+  if (!challengeToken) {
     return jsonNoStore({ ok: false, error: 'shield_verification_failed' }, 403);
   }
+
+  const verified = await verifyChallengeToken(env, challengeToken);
+  if (!verified.ok) {
+    const status = verified.error === 'shield_not_configured' ? 503 : 403;
+    return jsonNoStore({ ok: false, error: verified.error }, status);
+  }
+
+  const expectedIpTag = (await sha256HexEdge(`ip:${clientIp}`)).slice(0, 12);
+  if (verified.payload.ipTag && verified.payload.ipTag !== expectedIpTag) {
+    // Transparent auto-refresh in client helper when mobile network IP rotates
+    return jsonNoStore({ ok: false, error: 'challenge_expired' }, 403);
+  }
+
+  if (await isNonceBurned(verified.payload.n)) {
+    return jsonNoStore({ ok: false, error: 'challenge_replay' }, 403);
+  }
+
+  if (!powNonce || !rawInvoiceId || !clientEmail) {
+    return jsonNoStore({ ok: false, error: 'challenge_pow_invalid' }, 403);
+  }
+
+  const powDigest = await sha256HexEdge(
+    buildPowChallengeInput(challengeToken, rawInvoiceId, clientEmail, powNonce)
+  );
+  if (!hasLeadingZeroBits(powDigest, verified.payload.d)) {
+    return jsonNoStore({ ok: false, error: 'challenge_pow_invalid' }, 403);
+  }
+
+  await markNonceBurned(verified.payload.n);
+  const challengeNonceForUpstream = verified.payload.n;
 
   if (body.acceptedTerms !== true) {
     return jsonNoStore({ ok: false, error: 'terms_acceptance_required' }, 400);
@@ -185,13 +151,24 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return jsonNoStore({ ok: false, error: 'disposable_email_not_allowed' }, 400);
   }
 
+  const addonsInput = Array.isArray(projectInput.addons) ? projectInput.addons : [];
+  const validAddons: AddonId[] = addonsInput
+    .map((id) => clampString(id, 32) as AddonId)
+    .filter((id) =>
+      ['rush_24h', 'music_bed_mix', 'music_sound_mix', 'video_sync', 'split_files'].includes(id)
+    );
+  const hasExpressRush = validAddons.includes('rush_24h');
+
   const projectTitle = clampString(projectInput.title, ORDER_INPUT_LIMITS.projectTitle);
   const deliveryDate = clampString(projectInput.deliveryDate, 20);
-  if (projectTitle.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)) {
+  if (projectTitle.length < 2) {
     return jsonNoStore({ ok: false, error: 'invalid_project_details' }, 400);
   }
+  if (!isValidDeliveryDateIso(deliveryDate, hasExpressRush, Date.now(), 14)) {
+    return jsonNoStore({ ok: false, error: 'invalid_delivery_date' }, 400);
+  }
 
-  // Commercial-safe edge rate limits applied after challenge verification
+  // Commercial-safe edge rate limits applied strictly after PoW + schema validation
   const verifiedIpCount = await incrementWindowCounter('orders_verified_ip', clientIp, 600);
   if (verifiedIpCount > 15) {
     return jsonNoStore({ ok: false, error: 'rate_limit_exceeded' }, 429);
@@ -225,15 +202,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const formatRaw = clampString(projectInput.formatId, 32) as DeliverableFormatId;
   const formatSpec = DELIVERABLE_FORMATS.find((f) => f.id === formatRaw) ?? DELIVERABLE_FORMATS[0];
 
-  const addonsInput = Array.isArray(projectInput.addons) ? projectInput.addons : [];
-  const validAddons: AddonId[] = addonsInput
-    .map((id) => clampString(id, 32) as AddonId)
-    .filter((id) =>
-      ['rush_24h', 'music_bed_mix', 'music_sound_mix', 'video_sync', 'split_files'].includes(id)
-    );
+  // Reject Infinity / NaN poisoning on billedWords strictly before pricing calculation
+  const rawRequestedWords = projectInput.billedWords;
+  const parsedRequestedWords =
+    rawRequestedWords === undefined || rawRequestedWords === null ? 0 : Number(rawRequestedWords);
+  if (!Number.isFinite(parsedRequestedWords) || parsedRequestedWords < 0) {
+    return jsonNoStore({ ok: false, error: 'invalid_word_count' }, 400);
+  }
+  const safeRequestedWords = Math.min(25000, Math.round(parsedRequestedWords));
 
-  const requestedWordCount = Number(projectInput.billedWords ?? 0);
-  const requestedTracks = Number(projectInput.tracks ?? 1);
+  const parsedTracks = Number(projectInput.tracks ?? 1);
+  const safeTracks = Number.isFinite(parsedTracks) ? Math.max(1, Math.min(20, Math.round(parsedTracks))) : 1;
+
   const scriptText = clampString(projectInput.scriptText, ORDER_INPUT_LIMITS.scriptText);
   const pronunciationNotes = clampString(
     projectInput.pronunciationNotes,
@@ -246,12 +226,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   const metrics = parseScriptMetrics(scriptText, categoryId);
-  const authoritativeWordCount = Math.max(requestedWordCount || 0, metrics.wordCount);
+  const authoritativeWordCount = Math.max(safeRequestedWords, metrics.wordCount);
   const serverQuote = calculateOrderQuote({
     categoryId,
     festivalAudienceId,
     wordCount: authoritativeWordCount,
-    festivalTrackCount: requestedTracks,
+    festivalTrackCount: safeTracks,
     usageId,
     addons: validAddons,
   });
@@ -263,20 +243,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         .slice(0, 6)
         .toUpperCase()}`;
 
-  const issueDate = clampString(body.issueDate, 40) || new Date().toISOString().slice(0, 10);
-
-  const pdfBase64 = typeof body.pdfBase64 === 'string' ? body.pdfBase64.trim() : '';
-  let fileName = clampString(body.fileName, 100).replace(/[^A-Za-z0-9._-]/g, '_');
-  if (!/^INV-SCR-[A-Z0-9_-]+\.pdf$/i.test(fileName)) {
-    fileName = `${invoiceId}.pdf`;
-  }
-  if (pdfBase64) {
-    if (!isValidPdfBase64(pdfBase64)) {
-      return jsonNoStore({ ok: false, error: 'invalid_pdf_attachment' }, 400);
-    }
-  } else {
-    fileName = '';
-  }
+  // Always mint issueDate server-side (never trust client-supplied backdated issueDate)
+  const issueDate = new Date().toISOString().slice(0, 10);
 
   const briefText = buildProductionBriefText({
     invoiceId,
@@ -294,46 +262,41 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     referenceUrl,
   });
 
-  const turnaround = serverQuote.addonsSelected.some((a) => a.label.includes('Express Priority'))
+  const turnaround = hasExpressRush
     ? '12–24 hours Express'
     : serverQuote.category.defaultTurnaround;
 
+  // Never trust or relay client pdfBase64 attachments; Code.gs generates authoritative server PDF
   const upstreamPayload = {
-    secret: env.GAS_SHARED_SECRET || undefined,
-    challengeNonce: challengeNonceForUpstream || undefined,
-    invoiceId: sanitizeSheetCell(invoiceId, 40),
-    issueDate: sanitizeSheetCell(issueDate, 40),
+    secret: env.GAS_SHARED_SECRET,
+    challengeNonce: challengeNonceForUpstream,
+    invoiceId,
+    issueDate,
     studioTotalUsd: serverQuote.studioTotalUsd,
-    contraEstimateUsd: `${serverQuote.estTotalWithContraLowUsd}-${serverQuote.estTotalWithContraHighUsd}`,
+    lineItems: serverQuote.lineItems,
     client: {
-      name: sanitizeSheetCell(clientName, ORDER_INPUT_LIMITS.clientName),
+      name: clientName,
       email: clientEmail,
-      company: sanitizeSheetCell(companyName, ORDER_INPUT_LIMITS.companyName),
-      vatOrTaxId: sanitizeSheetCell(vatOrTaxId, ORDER_INPUT_LIMITS.vatOrTaxId),
+      company: companyName,
+      vatOrTaxId,
     },
     project: {
-      title: sanitizeSheetCell(projectTitle, ORDER_INPUT_LIMITS.projectTitle),
-      category: sanitizeSheetCell(serverQuote.category.label, 80),
-      audienceSize: sanitizeSheetCell(
-        serverQuote.audienceTier ? serverQuote.audienceTier.label : 'Standard',
-        120
-      ),
+      title: projectTitle,
+      category: serverQuote.category.label,
+      audienceSize: serverQuote.audienceTier ? serverQuote.audienceTier.label : 'Standard',
+      tone: toneSpec.label,
+      format: formatSpec.label,
+      licensing: serverQuote.usageTier.label,
       billedWords: serverQuote.billedWords,
       tracks: serverQuote.festivalTrackCount,
       turnaround,
       deliveryDate,
     },
-    briefText: sanitizeSheetCell(briefText, 45000),
-    fileName,
-    pdfBase64: pdfBase64 || undefined,
+    briefText,
   };
 
-  const targetUrl = env.GAS_WEBHOOK_URL;
-  if (!targetUrl) {
-    return jsonNoStore({ ok: false, error: 'webhook_not_configured' }, 503);
-  }
   try {
-    const upstreamRes = await fetch(targetUrl, {
+    const upstreamRes = await fetch(env.GAS_WEBHOOK_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(upstreamPayload),
@@ -343,14 +306,19 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       return jsonNoStore({ ok: false, error: 'upstream_webhook_error' }, 502);
     }
 
+    const upstreamCt = upstreamRes.headers.get('content-type') || '';
+    if (!upstreamCt.includes('application/json')) {
+      return jsonNoStore({ ok: false, error: 'upstream_invalid_response' }, 502);
+    }
+
     let upstreamJson: { ok?: boolean } | null = null;
     try {
       upstreamJson = (await upstreamRes.json()) as { ok?: boolean };
     } catch {
-      upstreamJson = null;
+      return jsonNoStore({ ok: false, error: 'upstream_invalid_response' }, 502);
     }
 
-    if (upstreamJson && upstreamJson.ok === false) {
+    if (!upstreamJson || upstreamJson.ok !== true) {
       return jsonNoStore({ ok: false, error: 'upstream_rejected' }, 502);
     }
 

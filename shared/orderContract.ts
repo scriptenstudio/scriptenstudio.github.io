@@ -59,28 +59,28 @@ export const FESTIVAL_AUDIENCE_TIERS: FestivalAudienceTier[] = [
   {
     id: 'club_under_1k',
     label: 'Up to 1,000 Guests — Club / Intimate Venue',
-    sublabel: 'Club nights, boutique showcases & smaller stages (up to 100 words)',
+    sublabel: 'Club nights & intimate showcases (up to 100 words · single-event PA included)',
     basePriceUsd: 150,
     badge: '$150 base',
   },
   {
     id: 'stage_1k_3k',
     label: '1,000 – 3,000 Guests — Regional Event / Stage',
-    sublabel: 'Mid-size concerts, city festivals & multi-room venues (up to 100 words)',
+    sublabel: 'Mid-size concerts & regional stages (up to 100 words · single-event PA included)',
     basePriceUsd: 320,
     badge: '$320 base',
   },
   {
     id: 'festival_3k_7k',
     label: '3,000 – 7,500 Guests — Major Festival (~5k Crowd)',
-    sublabel: 'Mainstage openings, headline walkouts & PA playback (up to 100 words)',
+    sublabel: 'Mainstage openings & headline walkouts (up to 100 words · single-event PA included)',
     basePriceUsd: 520,
     badge: '$520 base',
   },
   {
     id: 'arena_7k_20k',
     label: '7,500 – 20,000+ Guests — Arena / Mega Mainstage',
-    sublabel: 'Large outdoor festivals, arenas & international tours (up to 100 words)',
+    sublabel: 'Large outdoor festivals & arena tours (up to 100 words · single-event PA included)',
     basePriceUsd: 790,
     badge: '$790 base',
   },
@@ -131,19 +131,19 @@ export interface UsageRightsSpec {
 export const USAGE_RIGHTS_TIERS: UsageRightsSpec[] = [
   {
     id: 'standard',
-    label: 'Personal / Internal Draft Only',
-    sublabel: 'Private pitch tests, student projects, or internal agency review',
+    label: 'Internal Draft / Single-Event Live Venue PA (Festivals)',
+    sublabel: 'Private pitches, internal agency drafts, or live on-site festival PA playback',
     priceUsd: 0,
     badge: 'Included',
-    contractText: 'Non-commercial personal or internal evaluation usage only.',
+    contractText: 'Non-commercial evaluation or single-event live festival PA playback.',
   },
   {
     id: 'commercial',
-    label: 'Commercial Rights (Web, Organic Social & Live Venue PA)',
-    sublabel: 'Business websites, organic YouTube/Social & live venue PA playback',
+    label: 'Commercial Rights (Web, Organic Social & Aftermovies)',
+    sublabel: 'Business websites, organic YouTube/Instagram reels & online brand channels',
     priceUsd: 50,
     badge: '+$50',
-    contractText: 'Non-paid business web, organic social media & single-event live venue PA rights.',
+    contractText: 'Non-paid business websites, organic social media & online festival aftermovies.',
   },
   {
     id: 'broadcast',
@@ -325,7 +325,12 @@ export function calculateOrderQuote(params: {
 
   const effectiveBasePriceUsd = audienceTier ? audienceTier.basePriceUsd : category.basePriceUsd;
 
-  const rawWords = Number.isFinite(params.wordCount) ? params.wordCount : category.baseWords;
+  const rawWords =
+    typeof params.wordCount === 'number' && Number.isFinite(params.wordCount)
+      ? params.wordCount
+      : params.wordCount === Infinity
+        ? 25000
+        : category.baseWords;
   const clampedWords = Math.min(25000, Math.max(category.baseWords, Math.round(rawWords)));
   const billedWords = clampedWords;
   const extraWords = Math.max(0, billedWords - category.baseWords);
@@ -376,7 +381,11 @@ export function calculateOrderQuote(params: {
     includedTag: usageTier.priceUsd === 0 ? 'INCLUDED' : undefined,
   });
 
-  const dedupedAddons = Array.from(new Set(params.addons));
+  const rawAddons = Array.from(new Set(params.addons));
+  const hasFullMix = rawAddons.includes('music_sound_mix');
+  const dedupedAddons = hasFullMix
+    ? rawAddons.filter((id) => id !== 'music_bed_mix')
+    : rawAddons;
   const addonsSelected: InvoiceLineItem[] = [];
   for (const id of dedupedAddons) {
     if (category.id === 'festivals' && id === 'split_files') continue;
@@ -456,6 +465,42 @@ export function clampString(input: unknown, maxLen: number): string {
   return String(input ?? '').replace(/\0/g, '').trim().slice(0, maxLen);
 }
 
+export function getMinDeliveryDateIso(isExpressRush: boolean, refNowMs = Date.now()): string {
+  const daysLead = isExpressRush ? 1 : 2;
+  const d = new Date(refNowMs + daysLead * 86_400_000);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function isValidDeliveryDateIso(
+  iso: string,
+  isExpressRush: boolean,
+  refNowMs = Date.now(),
+  serverTzAllowanceHours = 0
+): boolean {
+  const clean = iso.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (!match) return false;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() + 1 !== m ||
+    dt.getUTCDate() !== d
+  ) {
+    return false;
+  }
+  const adjustedNow = refNowMs - serverTzAllowanceHours * 3_600_000;
+  const minDate = new Date(adjustedNow + (isExpressRush ? 1 : 2) * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  return clean >= minDate && clean <= '2035-12-31';
+}
+
 export function buildProductionBriefText(params: {
   invoiceId: string;
   projectTitle: string;
@@ -513,7 +558,7 @@ export function buildProductionBriefText(params: {
     const maxEmailScript = ORDER_INPUT_LIMITS.briefScriptEmailMax;
     const excerpt =
       cleanScript.length > maxEmailScript
-        ? `${cleanScript.slice(0, maxEmailScript)}\n\n[Truncated at ${maxEmailScript} chars for email/sheet cell limits — full text rendered in attached PDF.]`
+        ? `${cleanScript.slice(0, maxEmailScript)}\n\n[Truncated at ${maxEmailScript} chars for email/sheet cell limits — full brief archived locally.]`
         : cleanScript;
     lines.push('', 'SCRIPT:', excerpt);
   }

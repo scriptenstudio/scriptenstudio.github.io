@@ -13,10 +13,9 @@ export function VoicePresence() {
             transform: 'translate3d(0, calc((1 - var(--voice-in, 1)) * 16px), 0)',
           }}
         >
-          <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#A89E9E]">
-            02 &nbsp;·&nbsp; STUDIO VOICE &amp; DELIVERY
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FF4D4D]">
+            02 &nbsp;·&nbsp; VOCAL PROFILE &amp; SPECS &nbsp;·&nbsp; VELLEX
           </p>
-          <h2 className="sr-only">Vellex — Studio Voice Specs &amp; Production Rules</h2>
         </div>
 
         <div className="lg:col-span-8">
@@ -26,13 +25,9 @@ export function VoicePresence() {
               transform: 'translate3d(0, calc((var(--voice-p, 0.5) - 0.5) * -18px), 0)',
             }}
           >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FF4D4D]">
-              02 &nbsp;·&nbsp; VOCAL PROFILE &amp; SPECS &nbsp;·&nbsp; VELLEX
-            </p>
-
             <h2
               id="voice-heading"
-              className="font-display mt-3 font-medium tracking-tight text-[#F4F1EE]"
+              className="font-display font-medium tracking-tight text-[#F4F1EE]"
               style={{ fontSize: 'clamp(1.9rem, 3.8vw, 3.25rem)', lineHeight: 1.05 }}
             >
               Clean Isolated Voice.
@@ -51,11 +46,10 @@ export function VoicePresence() {
           />
 
           <p className="mt-6 text-sm leading-relaxed text-[#A89E9E] sm:text-base">
-            Vellex records deep Neutral / Transatlantic English voiceovers from an acoustically
-            treated vocal booth. Files are cleaned, de-breathed, and leveled in Adobe Audition so
-            the voice matches the samples above — isolated vocals with zero music, SFX, or heavy
-            mastering baked in. Optional background music mixing and video sync are available on
-            request.
+            The video reels above showcase Vellex inside finished festival, commercial, and film
+            productions. Standard delivery is the isolated Neutral / Transatlantic English vocal
+            track only — cleaned, de-breathed, and leveled in Adobe Audition with zero music, SFX,
+            or video sync baked in (unless added as optional upgrades in Step 3).
           </p>
 
           <dl className="mt-8 border-t cinema-rule">

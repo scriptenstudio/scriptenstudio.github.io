@@ -58,6 +58,14 @@ function buildSmoothGlassWaveField(): string {
   return canvas.toDataURL('image/png');
 }
 
+function isTouchOrWebKitDevice(): boolean {
+  if (typeof window === 'undefined') return true;
+  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  const safariOrIos =
+    /AppleWebKit/i.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR/i.test(navigator.userAgent);
+  return coarse || safariOrIos;
+}
+
 function fmtTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '00:00';
   const s = Math.floor(sec);
@@ -113,11 +121,12 @@ export function CinemaVideoModal({
   const introLoopRef = useRef(introLoop);
   introLoopRef.current = introLoop;
 
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const isMutedRef = useRef(isMuted);
   isMutedRef.current = isMuted;
 
+  const [ytFallbackControls, setYtFallbackControls] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [scrubPct, setScrubPct] = useState(0);
@@ -130,20 +139,22 @@ export function CinemaVideoModal({
   const lastTimeTextRef = useRef('');
 
   const isOpen = Boolean(reel);
+  const skipStageSvgFilter = isTouchOrWebKitDevice();
 
   useEffect(() => {
-    if (!isOpen || waveFieldUri) return;
+    if (!isOpen || waveFieldUri || skipStageSvgFilter) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     setWaveFieldUri(buildSmoothGlassWaveField());
-  }, [isOpen, waveFieldUri]);
+  }, [isOpen, waveFieldUri, skipStageSvgFilter]);
 
   useEffect(() => {
     exitingRef.current = false;
     setExiting(false);
     setMediaError(null);
+    setYtFallbackControls(false);
     setScrubPct(0);
     setIntroLoop(true);
-    setIsPlaying(true);
+    setIsPlaying(false);
     setIsMuted(false);
     if (scrubFillRef.current) scrubFillRef.current.style.transform = 'scaleX(0)';
     if (exitTimerRef.current !== null) {
@@ -259,11 +270,21 @@ export function CinemaVideoModal({
 
   const handleFullscreen = useCallback(() => {
     const host = cardRef.current;
-    if (!host) return;
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => {});
-    } else {
-      void host.requestFullscreen?.().catch(() => {});
+      return;
+    }
+    if (host?.requestFullscreen) {
+      void host.requestFullscreen().catch(() => {});
+      return;
+    }
+    const iosVid = videoRef.current as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | null;
+    try {
+      iosVid?.webkitEnterFullscreen?.();
+    } catch {
+      // Safe iOS guard
     }
   }, []);
 
@@ -364,28 +385,19 @@ export function CinemaVideoModal({
     };
   }, [reel, onNavigate, triggerExit, togglePlayPause]);
 
-  // AudioContext teardown strictly when modal closes
-  useEffect(() => {
-    if (isOpen) return;
-    speechBus.reset();
-    clearStageStyles();
-    try {
-      sourceNodeRef.current?.disconnect();
-      analyserRef.current?.disconnect();
-    } catch {
-      // Safe cleanup
-    }
-    sourceNodeRef.current = null;
-    connectedVideoRef.current = null;
-    analyserRef.current = null;
-    if (audioCtxRef.current && audioCtxRef.current.state === 'running') {
-      void audioCtxRef.current.suspend().catch(() => {});
-    }
-  }, [isOpen, clearStageStyles]);
-
   useEffect(() => {
     return () => {
+      speechBus.reset();
       clearStageStyles();
+      try {
+        sourceNodeRef.current?.disconnect();
+        analyserRef.current?.disconnect();
+      } catch {
+        // Safe cleanup
+      }
+      sourceNodeRef.current = null;
+      connectedVideoRef.current = null;
+      analyserRef.current = null;
       if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
         void audioCtxRef.current.close().catch(() => {});
       }
@@ -487,7 +499,10 @@ export function CinemaVideoModal({
         ytPlayerRef.current = player;
       })
       .catch(() => {
-        // Native autoplay iframe keeps working
+        if (cancelled) return;
+        // Fallback to native YouTube controls when external iframe_api is blocked or stalls
+        setYtFallbackControls(true);
+        iframe.src = `https://www.youtube-nocookie.com/embed/${reel.youtubeId}?autoplay=1&controls=1&modestbranding=1&start=${startSec}&rel=0&playsinline=1${orig}`;
       });
 
     return () => {
@@ -602,7 +617,7 @@ export function CinemaVideoModal({
     if (!isOpen) return;
 
     const motionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let reduced = motionMq.matches;
+    let reduced = motionMq.matches || isTouchOrWebKitDevice();
 
     let raf = 0;
     let lastMs = performance.now();
@@ -905,7 +920,7 @@ export function CinemaVideoModal({
     kickFnRef.current = kick;
 
     const onMotionChange = (e: MediaQueryListEvent) => {
-      reduced = e.matches;
+      reduced = e.matches || isTouchOrWebKitDevice();
       kick();
     };
     const onResize = () => {
@@ -1010,9 +1025,9 @@ export function CinemaVideoModal({
       >
         <div
           ref={scrimRef}
-          className={`fixed inset-0 bg-[#050506]/24 backdrop-blur-[6px] transition-opacity duration-300 ${
-            exiting ? 'opacity-0' : 'opacity-100'
-          }`}
+          className={`fixed inset-0 transition-opacity duration-300 ${
+            skipStageSvgFilter ? 'bg-[#050506]/78 backdrop-blur-[6px]' : 'bg-[#050506]/32'
+          } ${exiting ? 'opacity-0' : 'opacity-100'}`}
         />
       </div>
 
@@ -1142,6 +1157,19 @@ export function CinemaVideoModal({
               />
             )}
 
+            {!isPlaying && !mediaError && !ytFallbackControls && (
+              <button
+                type="button"
+                onClick={togglePlayPause}
+                aria-label={`Play ${reel.title}`}
+                className="absolute inset-0 z-10 flex items-center justify-center bg-black/35 transition-colors hover:bg-black/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
+              >
+                <span className="flex h-16 w-16 items-center justify-center rounded-full border border-[#E61919] bg-[#240406]/85 text-[#F4F1EE] shadow-[0_0_24px_rgba(230,25,25,0.45)]">
+                  <Play className="ml-1 h-7 w-7 fill-current" />
+                </span>
+              </button>
+            )}
+
             {mediaError && (
               <div
                 role="alert"
@@ -1177,6 +1205,7 @@ export function CinemaVideoModal({
           </div>
 
           {/* Unified Scripten Brand-Matched Custom Control Bar */}
+          {!ytFallbackControls && (
           <div
             aria-label="Custom video transport controls"
             className="mt-2 flex shrink-0 items-center gap-2 border-t cinema-rule pt-2 sm:mt-2.5 sm:gap-3 sm:pt-2.5"
@@ -1247,15 +1276,20 @@ export function CinemaVideoModal({
               {isMuted ? <VolumeX className="h-4 w-4 text-[#FF4D4D]" /> : <Volume2 className="h-4 w-4" />}
             </button>
 
-            <button
-              type="button"
-              onClick={handleFullscreen}
-              aria-label="Toggle fullscreen player"
-              className="flex h-11 w-11 shrink-0 items-center justify-center border border-white/15 text-[#A89E9E] transition-colors hover:border-[#E61919] hover:text-[#F4F1EE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
-            >
-              <Maximize2 className="h-4 w-4" />
-            </button>
+            {(typeof document === 'undefined' ||
+              Boolean(document.documentElement.requestFullscreen) ||
+              reel.kind === 'local') && (
+              <button
+                type="button"
+                onClick={handleFullscreen}
+                aria-label="Toggle fullscreen player"
+                className="flex h-11 w-11 shrink-0 items-center justify-center border border-white/15 text-[#A89E9E] transition-colors hover:border-[#E61919] hover:text-[#F4F1EE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
+              >
+                <Maximize2 className="h-4 w-4" />
+              </button>
+            )}
           </div>
+          )}
 
           {/* Mobile Portrait Navigation Row (Prev | Loop/Index | Next) */}
           <div className="cinema-modal-mobile-bar mt-2 shrink-0 items-center justify-between gap-2 border-t cinema-rule pt-2">

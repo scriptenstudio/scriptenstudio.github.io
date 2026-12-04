@@ -28,7 +28,7 @@ export function FloatingBrandEmblem({ emblemRef, isModalOpen = false }: Floating
       className={`pointer-events-none fixed left-0 top-0 z-[45] origin-top-left select-none will-change-transform ${
         isModalOpen ? 'modal-paused' : ''
       }`}
-      style={{ mixBlendMode: 'screen' }}
+      style={{ mixBlendMode: 'screen', opacity: 'calc(1 - var(--dock-p, 0) * 0.45)' }}
     >
       <div className="relative h-full w-full will-change-transform">
         {/* Original Solid 3D Crimson S (fades seamlessly IN as it reaches the Navbar Dock) */}

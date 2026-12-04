@@ -7,7 +7,6 @@ import {
   type OrderSummaryCalculation,
   type ScriptMetrics,
 } from './serviceBriefEngine';
-import { VELLEX_INK_PATHS } from './vellexSignature';
 
 export interface InvoicePdfPayload {
   invoiceId: string;
@@ -200,15 +199,27 @@ function dataUrlToUint8Array(dataUrl: string | null): Uint8Array | null {
   }
 }
 
-async function fetchPublicBytes(path: string): Promise<Uint8Array | null> {
-  try {
-    const res = await fetch(path);
-    if (!res.ok) return null;
-    const buf = await res.arrayBuffer();
-    return new Uint8Array(buf);
-  } catch {
-    return null;
-  }
+const assetByteCache = new Map<string, Promise<Uint8Array | null>>();
+
+function fetchPublicBytes(path: string): Promise<Uint8Array | null> {
+  const cached = assetByteCache.get(path);
+  if (cached) return cached;
+  const loader = (async (): Promise<Uint8Array | null> => {
+    try {
+      const res = await fetch(path);
+      if (!res.ok) {
+        assetByteCache.delete(path);
+        return null;
+      }
+      const buf = await res.arrayBuffer();
+      return new Uint8Array(buf);
+    } catch {
+      assetByteCache.delete(path);
+      return null;
+    }
+  })();
+  assetByteCache.set(path, loader);
+  return loader;
 }
 
 export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Promise<Uint8Array> {
@@ -857,17 +868,20 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     color: colTextDark,
   });
 
-  const sigTopAnchorY = sigTopY - 4;
-  const sigScale = 0.85;
-  for (const pathD of VELLEX_INK_PATHS) {
-    page.drawSvgPath(pathD, {
-      x: agencySigLeftX + 18,
-      y: sigTopAnchorY,
-      scale: sigScale,
-      borderColor: colObsidian,
-      borderWidth: 1.75,
-    });
-  }
+  drawTextSafe(page, 'STUDIO ACCEPTANCE: PENDING REVIEW', {
+    x: agencySigLeftX + 12,
+    y: sigRuleY + 26,
+    size: 8.2,
+    font: fontBold,
+    color: colCrimson,
+  });
+  drawTextSafe(page, 'Valid upon studio brief approval & Contra escrow settlement.', {
+    x: agencySigLeftX + 12,
+    y: sigRuleY + 13,
+    size: 6.7,
+    font: fontReg,
+    color: colMuted,
+  });
 
   page.drawLine({
     start: { x: agencySigLeftX, y: sigRuleY },
@@ -886,6 +900,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   );
 
   // 7. FOOTER ACROSS ALL PAGES
+  const publicOrigin = (import.meta.env.VITE_SITE_URL || 'https://scripten.pages.dev').replace(/\/+$/, '');
   const totalPages = pages.length;
   pages.forEach((p, idx) => {
     p.drawLine({
@@ -894,7 +909,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
       thickness: 0.5,
       color: colRule,
     });
-    drawTextSafe(p, 'Vellex · Scripten Studio   ·   scriptenagency@gmail.com   ·   https://scripten.pages.dev', {
+    drawTextSafe(p, `Vellex · Scripten Studio   ·   scriptenagency@gmail.com   ·   ${publicOrigin}`, {
       x: MARGIN_X,
       y: 22,
       size: 6.7,

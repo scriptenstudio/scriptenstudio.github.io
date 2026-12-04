@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { trapTabInsideContainer } from '../utils/focusTrap';
+import { acquireStageInert } from '../utils/modalInert';
 
 export interface StudioSelectOption<T extends string = string> {
   value: T;
@@ -58,6 +59,7 @@ export function StudioSelect<T extends string>({
     if (!open) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const releaseInert = acquireStageInert();
 
     const selectedIdx = Math.max(
       0,
@@ -90,6 +92,7 @@ export function StudioSelect<T extends string>({
     document.addEventListener('keydown', onKey);
     return () => {
       window.clearTimeout(focusTimer);
+      releaseInert();
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
     };

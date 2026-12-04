@@ -4,12 +4,12 @@ export interface ChallengePayload {
   iat: number;
   exp: number;
   d: number;
+  ipTag?: string;
 }
 
 export interface ShieldSecretEnv {
   CHALLENGE_HMAC_SECRET?: string;
   GAS_SHARED_SECRET?: string;
-  TURNSTILE_SECRET_KEY?: string;
 }
 
 const ALLOWED_ORIGINS = new Set([
@@ -71,7 +71,6 @@ async function deriveChallengeSigningKey(env: ShieldSecretEnv): Promise<CryptoKe
   const master = (
     env.CHALLENGE_HMAC_SECRET ||
     env.GAS_SHARED_SECRET ||
-    env.TURNSTILE_SECRET_KEY ||
     ''
   ).trim();
   if (!master) return null;

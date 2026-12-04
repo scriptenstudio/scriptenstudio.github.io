@@ -89,8 +89,9 @@ export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | n
       if (slot) {
         const sr = slot.getBoundingClientRect();
         if (sr.width > 12 && sr.height > 12) {
+          const heroOffsetY = slot === mobileSlot ? cur.hero * 28 : 0;
           geom.heroLeft = sr.left;
-          geom.heroTop = sr.top + window.scrollY;
+          geom.heroTop = sr.top + window.scrollY + heroOffsetY;
           geom.heroW = sr.width;
           geom.heroH = sr.height;
         }

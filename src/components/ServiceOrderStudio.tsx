@@ -11,8 +11,6 @@ import {
   Eye,
   FileText,
   History,
-  Lock,
-  Plus,
   RotateCcw,
   Trash2,
   X,
@@ -22,6 +20,8 @@ import {
   calculateOrderQuote,
   DELIVERABLE_FORMATS,
   FESTIVAL_AUDIENCE_TIERS,
+  getMinDeliveryDateIso,
+  isValidDeliveryDateIso,
   isValidHttpUrl,
   isValidSingleEmail,
   LEGAL_CLAUSES,
@@ -46,9 +46,10 @@ import {
   type StoredClientOrder,
 } from '../utils/orderRegistry';
 import { trapTabInsideContainer } from '../utils/focusTrap';
-import { VELLEX_INK_PATHS, VELLEX_SIGN_VIEWBOX } from '../utils/vellexSignature';
+import { acquireStageInert } from '../utils/modalInert';
 import { SignatureCanvas } from './SignatureCanvas';
 import { StudioSelect, type StudioSelectOption } from './StudioSelect';
+import { isDisposableEmailDomain } from '../../shared/silentShieldContract';
 import {
   clearSilentChallengeCache,
   solveSilentShield,
@@ -84,14 +85,6 @@ const FESTIVAL_CUT_OPTIONS: StudioSelectOption<string>[] = [
   }),
 ];
 
-function getTodayIso(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
 function generateInvoiceRef(): string {
   const d = new Date();
   const y = d.getFullYear().toString().slice(-2);
@@ -118,16 +111,24 @@ function formatIssueDate(): string {
   });
 }
 
-function uint8ToBase64(bytes: Uint8Array): string {
-  let bin = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(bin);
-}
-
 type OrderDispatchStatus = 'syncing' | 'confirmed' | 'fallback';
+
+function formatOrderSyncError(code: string | null): string {
+  switch (code) {
+    case 'disposable_email_not_allowed':
+      return 'Disposable or temporary email addresses are not accepted.';
+    case 'invalid_delivery_date':
+      return 'Target delivery date does not meet standard/express lead times.';
+    case 'rate_limit_exceeded':
+      return 'Submission rate limit reached — please wait a few minutes and retry.';
+    case 'upstream_rejected':
+    case 'upstream_webhook_error':
+    case 'upstream_invalid_response':
+      return 'Studio desk dispatch returned an unexpected response.';
+    default:
+      return 'Could not confirm instant server sync.';
+  }
+}
 
 /**
  * Sends a booking to the Cloudflare Pages /api/orders endpoint with an invisible
@@ -224,13 +225,13 @@ function PriceFigure({
 }
 
 export function ServiceOrderStudio() {
-  // Gate & Returning Client Lookup State
-  const [isUnlocked, setIsUnlocked] = useState(false);
+  // Unlocked by default for immediate SEO visibility & instant quoting; Previous Orders expands inline
   const [returningMode, setReturningMode] = useState(false);
   const [lookupEmail, setLookupEmail] = useState('');
   const [lookupAttempted, setLookupAttempted] = useState(false);
   const [foundHistory, setFoundHistory] = useState<StoredClientOrder[]>([]);
   const [loadedFromInvoiceRef, setLoadedFromInvoiceRef] = useState<string | null>(null);
+  const shieldWarmedRef = useRef(false);
 
   const [activeStep, setActiveStep] = useState<WorkflowStepIndex>(0);
   const [visitedSteps, setVisitedSteps] = useState<Set<WorkflowStepIndex>>(() => new Set([0]));
@@ -316,17 +317,23 @@ export function ServiceOrderStudio() {
   const invoiceModalCloseRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
+  const triggerShieldWarmOnce = () => {
+    if (shieldWarmedRef.current) return;
+    shieldWarmedRef.current = true;
+    void warmSilentChallenge().catch(() => {
+      shieldWarmedRef.current = false;
+    });
+  };
+
   useEffect(() => {
-    if (!isUnlocked) return;
-    void warmSilentChallenge().catch(() => {});
     const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) {
+      if (e.persisted && shieldWarmedRef.current) {
         void warmSilentChallenge(true).catch(() => {});
       }
     };
     window.addEventListener('pageshow', onPageShow);
     return () => window.removeEventListener('pageshow', onPageShow);
-  }, [isUnlocked]);
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.hash === '#order' && window.scrollY < 40) {
@@ -344,6 +351,7 @@ export function ServiceOrderStudio() {
   useEffect(() => {
     if (!isInvoiceModalOpen) return;
     previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const releaseInert = acquireStageInert();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsInvoiceModalOpen(false);
@@ -359,6 +367,7 @@ export function ServiceOrderStudio() {
     });
     return () => {
       cancelAnimationFrame(rafId);
+      releaseInert();
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
       previousFocusRef.current?.focus?.({ preventScroll: true });
@@ -383,7 +392,7 @@ export function ServiceOrderStudio() {
   const matchedOrdersInClientStep = useMemo(() => {
     if (!isValidSingleEmail(clientEmail)) return [];
     return findOrdersByEmail(clientEmail);
-  }, [clientEmail, isUnlocked, historyClearedNotice]);
+  }, [clientEmail, historyClearedNotice]);
 
   const selectedTone = VOCAL_TONES.find((t) => t.id === toneId) ?? VOCAL_TONES[0];
   const selectedFormat =
@@ -462,8 +471,8 @@ export function ServiceOrderStudio() {
   );
 
   const stepCompleted: Record<WorkflowStepIndex, boolean> = useMemo(() => {
-    const emailValid = isValidSingleEmail(clientEmail);
-    const dateValid = Boolean(deliveryDate.trim() && deliveryDate.trim() >= getTodayIso());
+    const emailValid = isValidSingleEmail(clientEmail) && !isDisposableEmailDomain(clientEmail);
+    const dateValid = isValidDeliveryDateIso(deliveryDate, addons.includes('rush_24h'));
     return {
       0: Boolean(projectTitle.trim()),
       1:
@@ -483,6 +492,7 @@ export function ServiceOrderStudio() {
     clientName,
     clientEmail,
     deliveryDate,
+    addons,
     clientSignatureDataUrl,
     acceptedTerms,
     generatedInvoice,
@@ -493,13 +503,17 @@ export function ServiceOrderStudio() {
     setCategoryId(nextCat);
     const spec = SERVICE_CATEGORIES.find((c) => c.id === nextCat) ?? SERVICE_CATEGORIES[0];
     syncWordCountValue(Math.max(spec.baseWords, metrics.wordCount || spec.baseWords));
-    if (nextCat === 'ads') setToneId('commercial_confident');
-    else if (nextCat === 'festivals') {
+    if (nextCat === 'ads') {
+      setToneId('commercial_confident');
+      if (usageId === 'standard') setUsageId('commercial');
+    } else if (nextCat === 'festivals') {
       setToneId('festival_hype');
       setAddons((prev) => prev.filter((x) => x !== 'split_files'));
+      if (usageId === 'commercial') setUsageId('standard');
     } else {
       setToneId('documentary_deep');
       setFestivalTrackCount(1);
+      if (usageId === 'standard') setUsageId('commercial');
     }
   };
 
@@ -539,7 +553,7 @@ export function ServiceOrderStudio() {
     setAcceptedTerms(false);
     setLoadedFromInvoiceRef(prev.invoiceId);
     setFormError(null);
-    setIsUnlocked(true);
+    setReturningMode(false);
     setVisitedSteps(new Set([0, 1, 2]));
     setActiveStep(startStep);
     focusLockedCockpit();
@@ -573,7 +587,7 @@ export function ServiceOrderStudio() {
   const handleContinueAsNewWithEmail = () => {
     if (lookupEmail.trim()) setClientEmail(lookupEmail.trim());
     setLoadedFromInvoiceRef(null);
-    setIsUnlocked(true);
+    setReturningMode(false);
     setVisitedSteps(new Set([0]));
     setActiveStep(0);
     focusLockedCockpit();
@@ -588,13 +602,20 @@ export function ServiceOrderStudio() {
       requestAnimationFrame(() => clientEmailRef.current?.focus());
       return 'Please enter a valid Email address in Client.';
     }
+    if (isDisposableEmailDomain(clientEmail)) {
+      requestAnimationFrame(() => clientEmailRef.current?.focus());
+      return 'Temporary or disposable email addresses are not accepted — please use a studio or personal email.';
+    }
     if (!deliveryDate.trim()) {
       requestAnimationFrame(() => deliveryDateRef.current?.focus());
       return 'Target Delivery Date is required — please pick a date.';
     }
-    if (deliveryDate.trim() < getTodayIso()) {
+    const hasRush = addons.includes('rush_24h');
+    if (!isValidDeliveryDateIso(deliveryDate, hasRush)) {
       requestAnimationFrame(() => deliveryDateRef.current?.focus());
-      return 'Delivery Date cannot be in the past.';
+      return hasRush
+        ? 'Express Priority (12–24h) requires a delivery date starting tomorrow or later.'
+        : 'Standard 48h delivery starts at least 2 days out — choose a later date or enable Express Priority in Rights.';
     }
     if (!clientSignatureDataUrl) {
       return 'Please draw or type your signature before generating the booking PDF.';
@@ -725,8 +746,6 @@ export function ServiceOrderStudio() {
       const fileName = `Scripten-Studio-Statement-${invoiceId}.pdf`;
       const apiPayload: Record<string, unknown> = {
         invoiceId,
-        issueDate,
-        fileName,
         acceptedTerms: true,
         studioTotalUsd: finalQuote.studioTotalUsd,
         client: {
@@ -753,7 +772,6 @@ export function ServiceOrderStudio() {
           pronunciationNotes: pronunciationNotes.trim(),
           referenceUrl: referenceUrl.trim(),
         },
-        pdfBase64: uint8ToBase64(bytes),
       };
 
       const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
@@ -844,147 +862,102 @@ export function ServiceOrderStudio() {
           </p>
         </div>
 
-        {/* RELATIVE GATE WRAPPER */}
-        <div id="order-cockpit" ref={cockpitRef} className="relative mt-4 sm:mt-6">
-          {/* LOCK OVERLAY */}
-          {!isUnlocked && (
-            <div className="absolute inset-0 z-20 flex items-start justify-center p-2 pt-4 sm:p-6 sm:pt-12">
-              <div className="w-full max-w-xl rounded-[2px] border border-[#E61919]/65 bg-[#080405]/95 p-5 shadow-[0_24px_80px_rgba(0,0,0,0.9)] backdrop-blur-md sm:p-7">
+        {/* INTERACTIVE SESSION COCKPIT (Always accessible — returning lookup toggles cleanly inline) */}
+        <div
+          id="order-cockpit"
+          ref={cockpitRef}
+          onPointerDownCapture={triggerShieldWarmOnce}
+          onFocusCapture={triggerShieldWarmOnce}
+          className="relative mt-4 sm:mt-6"
+        >
+          {returningMode && (
+            <div className="mb-4 rounded-[2px] border border-[#E61919]/65 bg-[#080405] p-4 shadow-[0_18px_50px_rgba(0,0,0,0.8)] sm:p-5">
+              <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#FF4D4D]">
-                  <Lock className="h-3.5 w-3.5" />
-                  <span>Session Access</span>
+                  <History className="h-3.5 w-3.5" />
+                  <span>Previous Orders (This Browser)</span>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setReturningMode(false)}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-[2px] border border-white/15 px-2.5 text-[10.5px] uppercase tracking-wider text-[#A89E9E] hover:border-[#E61919] hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>Close</span>
+                </button>
+              </div>
 
-                <h3 className="font-display mt-1.5 text-xl font-medium text-[#F4F1EE] sm:text-3xl">
-                  Ready to Quote &amp; Book?
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#A89E9E] sm:text-sm">
-                  Start a new recording brief or load an earlier session saved in this browser.
-                </p>
-
-                {!returningMode ? (
-                  <div className="mt-4 grid grid-cols-1 gap-2.5 sm:mt-6 sm:grid-cols-2 sm:gap-3">
+              <div className="space-y-3 border-t cinema-rule pt-3">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleReturningLookup();
+                  }}
+                >
+                  <label
+                    htmlFor="returning-email-input"
+                    className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#A89E9E]"
+                  >
+                    Email Used on Previous Order (This Browser)
+                  </label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      id="returning-email-input"
+                      type="email"
+                      maxLength={ORDER_INPUT_LIMITS.clientEmail}
+                      value={lookupEmail}
+                      onChange={(e) => setLookupEmail(e.target.value)}
+                      placeholder="name@company.com"
+                      className="min-h-[44px] flex-1 rounded-[2px] border border-white/20 bg-[#050506] px-3 text-sm text-[#F4F1EE] placeholder:text-[#6B6262] focus:border-[#E61919] focus:outline-none"
+                    />
                     <button
-                      type="button"
-                      onClick={() => {
-                        setFormError(null);
-                        setLoadedFromInvoiceRef(null);
-                        setIsUnlocked(true);
-                        setVisitedSteps(new Set([0]));
-                        setActiveStep(0);
-                        focusLockedCockpit();
-                      }}
-                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[2px] border border-[#E61919] bg-[#C41414] px-4 text-xs font-semibold uppercase tracking-[0.14em] text-white transition-colors hover:bg-[#E61919] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
+                      type="submit"
+                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[2px] border border-[#E61919] bg-[#C41414] px-4 text-xs font-semibold uppercase tracking-[0.14em] text-white hover:bg-[#E61919]"
                     >
-                      <Plus className="h-4 w-4" />
-                      <span>Start New Order</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReturningMode(true);
-                        setLookupAttempted(false);
-                      }}
-                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[2px] border border-white/25 bg-[#050506] px-4 text-xs font-semibold uppercase tracking-[0.14em] text-[#F4F1EE] transition-colors hover:border-[#E61919] hover:text-[#FF4D4D] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
-                    >
-                      <History className="h-4 w-4 text-[#FF4D4D]" />
-                      <span>Same As Previous Order</span>
+                      Find Orders
                     </button>
                   </div>
-                ) : (
-                  <div className="mt-4 space-y-3 border-t cinema-rule pt-3.5">
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleReturningLookup();
-                      }}
+                </form>
+
+                {lookupAttempted && foundHistory.length > 0 && (
+                  <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+                    <p className="text-[10.5px] font-semibold uppercase tracking-wider text-emerald-400">
+                      {foundHistory.length} Saved Session{foundHistory.length > 1 ? 's' : ''} Found — Select One:
+                    </p>
+                    {foundHistory.map((ord) => (
+                      <button
+                        key={ord.invoiceId}
+                        type="button"
+                        onClick={() => applyPreviousOrder(ord, 0)}
+                        className="flex w-full items-center justify-between gap-3 rounded-[2px] border border-white/15 bg-[#050506] p-2.5 text-left transition-colors hover:border-[#E61919] hover:bg-[#190507]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <span className="block truncate text-xs font-semibold text-[#F4F1EE]">
+                            {ord.projectTitle}
+                          </span>
+                          <span className="mt-0.5 block text-[11px] text-[#A89E9E]">
+                            {ord.invoiceId} · {ord.wordCount} words
+                            {ord.categoryId === 'festivals' ? ` · ${ord.festivalTrackCount} cuts` : ''}
+                          </span>
+                        </div>
+                        <span className="shrink-0 font-sans text-xs font-bold tabular-nums text-[#FF4D4D]">
+                          ${ord.studioTotalUsd}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {lookupAttempted && foundHistory.length === 0 && (
+                  <div className="rounded-[2px] border border-white/15 bg-[#050506] p-3 text-xs text-[#A89E9E]">
+                    <p>No saved orders found under that email in this browser yet.</p>
+                    <button
+                      type="button"
+                      onClick={handleContinueAsNewWithEmail}
+                      className="mt-1.5 inline-flex items-center gap-1 font-semibold text-[#FF4D4D] hover:text-white"
                     >
-                      <label
-                        htmlFor="returning-email-input"
-                        className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#A89E9E]"
-                      >
-                        Email Used on Previous Order (This Browser)
-                      </label>
-                      <div className="flex flex-col gap-2 sm:flex-row">
-                        <input
-                          id="returning-email-input"
-                          type="email"
-                          maxLength={ORDER_INPUT_LIMITS.clientEmail}
-                          value={lookupEmail}
-                          onChange={(e) => setLookupEmail(e.target.value)}
-                          placeholder="name@company.com"
-                          className="min-h-[44px] flex-1 rounded-[2px] border border-white/20 bg-[#050506] px-3 text-sm text-[#F4F1EE] placeholder:text-[#6B6262] focus:border-[#E61919] focus:outline-none"
-                        />
-                        <button
-                          type="submit"
-                          className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[2px] border border-[#E61919] bg-[#C41414] px-4 text-xs font-semibold uppercase tracking-[0.14em] text-white hover:bg-[#E61919]"
-                        >
-                          Find Orders
-                        </button>
-                      </div>
-                    </form>
-
-                    {lookupAttempted && foundHistory.length > 0 && (
-                      <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
-                        <p className="text-[10.5px] font-semibold uppercase tracking-wider text-emerald-400">
-                          {foundHistory.length} Saved Session{foundHistory.length > 1 ? 's' : ''} Found — Select One:
-                        </p>
-                        {foundHistory.map((ord) => (
-                          <button
-                            key={ord.invoiceId}
-                            type="button"
-                            onClick={() => applyPreviousOrder(ord, 0)}
-                            className="flex w-full items-center justify-between gap-3 rounded-[2px] border border-white/15 bg-[#050506] p-2.5 text-left transition-colors hover:border-[#E61919] hover:bg-[#190507]"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <span className="block truncate text-xs font-semibold text-[#F4F1EE]">
-                                {ord.projectTitle}
-                              </span>
-                              <span className="mt-0.5 block text-[11px] text-[#A89E9E]">
-                                {ord.invoiceId} · {ord.wordCount} words
-                                {ord.categoryId === 'festivals' ? ` · ${ord.festivalTrackCount} cuts` : ''}
-                              </span>
-                            </div>
-                            <span className="shrink-0 font-sans text-xs font-bold tabular-nums text-[#FF4D4D]">
-                              ${ord.studioTotalUsd}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    {lookupAttempted && foundHistory.length === 0 && (
-                      <div className="rounded-[2px] border border-white/15 bg-[#050506] p-3 text-xs text-[#A89E9E]">
-                        <p>No saved orders found under that email in this browser yet.</p>
-                        <button
-                          type="button"
-                          onClick={handleContinueAsNewWithEmail}
-                          className="mt-1.5 inline-flex items-center gap-1 font-semibold text-[#FF4D4D] hover:text-white"
-                        >
-                          <span>Continue with this email &rarr;</span>
-                        </button>
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setReturningMode(false)}
-                        className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wider text-[#A89E9E] hover:text-white"
-                      >
-                        <ArrowLeft className="h-3 w-3" />
-                        <span>Back</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleClearBrowserHistory}
-                        className="inline-flex items-center gap-1 text-[10.5px] uppercase tracking-wider text-[#A89E9E] hover:text-[#FF4D4D]"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        <span>{historyClearedNotice ? 'History Cleared' : 'Clear Saved History'}</span>
-                      </button>
-                    </div>
+                      <span>Continue with this email &rarr;</span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -992,61 +965,52 @@ export function ServiceOrderStudio() {
           )}
 
           {/* MAIN COCKPIT */}
-          <div
-            inert={!isUnlocked || undefined}
-            aria-hidden={!isUnlocked || undefined}
-            className={`transition-all duration-300 ${
-              isUnlocked ? '' : 'pointer-events-none select-none blur-[6px] opacity-45'
-            }`}
-          >
-            {isUnlocked && (
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 pr-12 text-[11px] sm:mb-3 sm:pr-16 sm:text-xs">
-                <span className="truncate text-[#A89E9E]">
-                  {loadedFromInvoiceRef ? (
-                    <>
-                      Loaded: <strong className="text-[#FF4D4D]">{loadedFromInvoiceRef}</strong>
-                    </>
-                  ) : historyClearedNotice ? (
-                    <span className="text-emerald-400">Local browser order history cleared.</span>
-                  ) : (
-                    'Session drafts save locally in this browser for faster repeat bookings.'
-                  )}
-                </span>
-                <div className="flex shrink-0 items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleClearBrowserHistory}
-                    className="hidden items-center gap-1 text-[10.5px] font-medium uppercase tracking-wider text-[#A89E9E] hover:text-[#FF4D4D] sm:inline-flex"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    <span>Clear Saved History</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLookupAttempted(false);
-                      setFoundHistory([]);
-                      setIsUnlocked(false);
-                      setReturningMode(true);
-                    }}
-                    className="inline-flex items-center gap-1 text-[10.5px] font-medium uppercase tracking-wider text-[#A89E9E] hover:text-[#FF4D4D]"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    <span>Previous Orders</span>
-                  </button>
-                </div>
+          <div>
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 pr-10 text-[11px] sm:mb-3 sm:pr-14 sm:text-xs">
+              <span className="truncate text-[#A89E9E]">
+                {loadedFromInvoiceRef ? (
+                  <>
+                    Loaded: <strong className="text-[#FF4D4D]">{loadedFromInvoiceRef}</strong>
+                  </>
+                ) : historyClearedNotice ? (
+                  <span className="text-emerald-400">Local browser order history cleared.</span>
+                ) : (
+                  'Configure rate & download PDF immediately · summaries save locally in browser.'
+                )}
+              </span>
+              <div className="flex shrink-0 flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleClearBrowserHistory}
+                  className="inline-flex min-h-[32px] items-center gap-1 text-[10.5px] font-medium uppercase tracking-wider text-[#A89E9E] hover:text-[#FF4D4D]"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  <span>{historyClearedNotice ? 'History Cleared' : 'Clear Saved History'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLookupAttempted(false);
+                    setFoundHistory([]);
+                    setReturningMode((prev) => !prev);
+                  }}
+                  className="inline-flex min-h-[32px] items-center gap-1 text-[10.5px] font-medium uppercase tracking-wider text-[#A89E9E] hover:text-[#FF4D4D]"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Previous Orders</span>
+                </button>
               </div>
-            )}
+            </div>
 
-            {/* PC: Locked Cockpit Left + Sticky Order Summary Right | Mobile: Full-Screen Locked Cockpit (Tab 5 = Summary) */}
+            {/* PC: Interactive Cockpit Left + Sticky Summary Right | Mobile: Natural Flow (No Nested Scroll Trap) */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-10">
               {/* WORKFLOW COCKPIT */}
-              <div className="flex h-[calc(100dvh-7.25rem)] min-h-[430px] max-h-[600px] flex-col sm:h-[648px] lg:col-span-7">
-                {/* PINNED TOP BAR: 5 Tabs + 4 Arrows + Emerald ✓ Completion Badges */}
+              <div className="flex flex-col lg:col-span-7 lg:h-[648px]">
+                {/* PINNED TOP BAR: 5 Tabs + Emerald ✓ Completion Badges */}
                 <div
                   role="tablist"
                   aria-label="Order workflow steps"
-                  className="flex shrink-0 items-center justify-between gap-0.5 rounded-[2px] border border-white/12 bg-[#080506] p-1 sm:gap-1 sm:p-1.5"
+                  className="flex shrink-0 items-center justify-between gap-1 rounded-[2px] border border-white/12 bg-[#080506] p-1 sm:p-1.5"
                 >
                   {WORKFLOW_STEPS.map((st, idx) => {
                     const isActive = activeStep === st.idx;
@@ -1072,7 +1036,7 @@ export function ServiceOrderStudio() {
                             setFormError(null);
                             goToStep(st.idx);
                           }}
-                          className={`flex min-h-[38px] min-w-0 flex-auto items-center justify-center gap-0.5 rounded-[2px] px-1.5 text-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:min-h-[42px] sm:flex-1 sm:gap-1 sm:px-2 ${
+                          className={`flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-0.5 rounded-[2px] px-1 text-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:gap-1 sm:px-2 ${
                             isActive
                               ? 'bg-[#C41414] text-white shadow-[0_0_12px_rgba(230,25,25,0.3)]'
                               : done
@@ -1088,7 +1052,7 @@ export function ServiceOrderStudio() {
                               }`}
                             />
                           )}
-                          <span className="whitespace-nowrap text-[8px] font-semibold uppercase tracking-normal min-[360px]:text-[8.5px] sm:text-[11px] sm:tracking-[0.1em]">
+                          <span className="whitespace-nowrap text-[9.5px] font-semibold uppercase tracking-normal sm:text-[11px] sm:tracking-[0.1em]">
                             {st.idx === 4 ? (
                               <>
                                 <span className="lg:hidden">Summary</span>
@@ -1102,7 +1066,7 @@ export function ServiceOrderStudio() {
                         {idx < WORKFLOW_STEPS.length - 1 && (
                           <ChevronRight
                             aria-hidden="true"
-                            className="h-2.5 w-2.5 shrink-0 text-[#A89E9E]/50 sm:h-3.5 sm:w-3.5"
+                            className="hidden h-3.5 w-3.5 shrink-0 text-[#A89E9E]/50 sm:block"
                           />
                         )}
                       </Fragment>
@@ -1125,9 +1089,9 @@ export function ServiceOrderStudio() {
                   id={`order-step-panel-${activeStep}`}
                   role="tabpanel"
                   aria-labelledby={`order-step-tab-${activeStep}`}
-                  className="mt-2.5 flex min-h-0 flex-1 flex-col justify-between rounded-[2px] border border-white/12 bg-[#080506] p-3.5 sm:mt-3 sm:p-5"
+                  className="mt-2.5 flex flex-col justify-between rounded-[2px] border border-white/12 bg-[#080506] p-3.5 sm:mt-3 sm:p-5 lg:min-h-0 lg:flex-1"
                 >
-                  <div className="studio-scroll -mr-1.5 min-h-0 flex-1 overflow-y-auto pr-3.5 sm:-mr-2 sm:pr-5">
+                  <div className="lg:studio-scroll lg:-mr-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-5">
                     {/* STEP 1: SCOPE */}
                     {activeStep === 0 && (
                       <div className="space-y-3 sm:space-y-3.5">
@@ -1307,8 +1271,10 @@ export function ServiceOrderStudio() {
                               const nextText = e.target.value;
                               setScriptText(nextText);
                               const nextCount = parseScriptMetrics(nextText, categoryId).wordCount;
-                              if (nextCount > wordCount) {
-                                syncWordCountValue(nextCount);
+                              if (nextText.trim()) {
+                                syncWordCountValue(Math.max(quote.category.baseWords, nextCount));
+                              } else {
+                                syncWordCountValue(quote.category.baseWords);
                               }
                             }}
                             placeholder="Paste your final English voiceover script or festival lineup here..."
@@ -1513,7 +1479,7 @@ export function ServiceOrderStudio() {
                               ref={deliveryDateRef}
                               type="date"
                               required
-                              min={getTodayIso()}
+                              min={getMinDeliveryDateIso(addons.includes('rush_24h'))}
                               value={deliveryDate}
                               onChange={(e) => setDeliveryDate(e.target.value)}
                               className="min-h-[38px] w-full rounded-[2px] border border-white/18 bg-[#050506] px-2.5 text-sm text-[#F4F1EE] [color-scheme:dark] focus:border-[#E61919] focus:outline-none sm:min-h-[44px] sm:px-3"
@@ -2282,24 +2248,13 @@ export function ServiceOrderStudio() {
                               </div>
 
                               <div className="text-left sm:text-right">
-                                <div className="flex h-12 items-end sm:justify-end">
-                                  <svg
-                                    viewBox={VELLEX_SIGN_VIEWBOX}
-                                    className="h-11 w-40 overflow-visible"
-                                    aria-label="Vellex Scripten Studio monochrome signature"
-                                  >
-                                    {VELLEX_INK_PATHS.map((d, i) => (
-                                      <path
-                                        key={i}
-                                        d={d}
-                                        fill="none"
-                                        stroke="#141418"
-                                        strokeWidth="2.0"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                      />
-                                    ))}
-                                  </svg>
+                                <div className="flex h-12 flex-col justify-end pb-1">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#C41414]">
+                                    STUDIO ACCEPTANCE: PENDING REVIEW
+                                  </span>
+                                  <span className="text-[9px] text-[#666670]">
+                                    Valid upon brief approval &amp; Contra escrow checkout
+                                  </span>
                                 </div>
                                 <div className="border-t border-[#141418] pt-1 text-[8.5px] font-bold uppercase tracking-wider text-[#141418]">
                                   Vellex · Scripten Studio
@@ -2329,7 +2284,7 @@ export function ServiceOrderStudio() {
                           {dispatchStatus === 'fallback' ? (
                             <div className="mt-2 space-y-2 rounded-[2px] border border-amber-500/45 bg-amber-950/30 p-3 text-xs leading-relaxed text-amber-100">
                               <p>
-                                Instant server sync could not be confirmed ({dispatchErrorCode || 'offline'}). Your signed PDF is saved locally — please retry sync below or email the downloaded PDF directly to{' '}
+                                {formatOrderSyncError(dispatchErrorCode)} Your quote statement PDF is saved locally — retry sync below or email the brief directly to{' '}
                                 <strong className="text-white">scriptenagency@gmail.com</strong>.
                               </p>
                               <div className="flex flex-wrap gap-2">

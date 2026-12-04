@@ -101,11 +101,13 @@ export function saveOrderToRegistry(order: StoredClientOrder): void {
   const store = readStore();
   const existing = Array.isArray(store[key]) ? store[key] : [];
   const filtered = existing.filter((o) => o.invoiceId !== order.invoiceId);
+  // Store strictly a non-NDA booking summary in localStorage (never persist full scripts or Tax IDs)
   const clamped: StoredClientOrder = {
     ...order,
     clientEmailNormalized: key,
+    vatOrTaxId: '',
     projectTitle: order.projectTitle.slice(0, ORDER_INPUT_LIMITS.projectTitle),
-    scriptText: order.scriptText.slice(0, ORDER_INPUT_LIMITS.briefScriptEmailMax),
+    scriptText: '',
     pronunciationNotes: order.pronunciationNotes.slice(0, ORDER_INPUT_LIMITS.pronunciationNotes),
     referenceUrl: order.referenceUrl.slice(0, ORDER_INPUT_LIMITS.referenceUrl),
   };

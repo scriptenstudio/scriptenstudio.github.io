@@ -49,11 +49,25 @@ export function loadYouTubeIframeApi(): Promise<YTGlobal> {
   if (apiPromise) return apiPromise;
 
   apiPromise = new Promise<YTGlobal>((resolve, reject) => {
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      apiPromise = null;
+      reject(new Error('YouTube IFrame API timed out'));
+    }, 3500);
+
     const prevCallback = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
       if (prevCallback) prevCallback();
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
       if (window.YT?.Player) resolve(window.YT);
-      else reject(new Error('YT Player missing'));
+      else {
+        apiPromise = null;
+        reject(new Error('YT Player missing'));
+      }
     };
 
     const existing = document.querySelector<HTMLScriptElement>(
@@ -64,6 +78,9 @@ export function loadYouTubeIframeApi(): Promise<YTGlobal> {
       s.src = 'https://www.youtube.com/iframe_api';
       s.async = true;
       s.onerror = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeoutId);
         apiPromise = null;
         reject(new Error('Failed loading YouTube IFrame API'));
       };

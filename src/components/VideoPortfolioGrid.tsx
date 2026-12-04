@@ -117,7 +117,7 @@ export function VideoPortfolioGrid({ onSelectReel }: VideoPortfolioGridProps) {
             return (
               <article
                 key={reel.id}
-                className="group flex flex-col border-b cinema-rule pb-2 will-change-transform sm:pb-3"
+                className="group flex flex-col border-b cinema-rule pb-2 sm:pb-3"
                 style={{
                   transform: `translate3d(0, calc((var(--work-p, 0.5) - 0.5) * ${desktopPhase}px), 0)`,
                 }}
@@ -139,7 +139,7 @@ export function VideoPortfolioGrid({ onSelectReel }: VideoPortfolioGridProps) {
                           height={360}
                           loading="lazy"
                           decoding="async"
-                          className="h-full w-full object-cover opacity-88 transition-opacity duration-500 ease-out will-change-transform group-hover:opacity-100"
+                          className="h-full w-full object-cover opacity-88 transition-opacity duration-500 ease-out group-hover:opacity-100"
                           style={{
                             transform: 'scale(calc(1.06 - var(--work-in, 1) * 0.04))',
                           }}

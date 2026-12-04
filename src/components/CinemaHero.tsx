@@ -8,7 +8,8 @@ interface CinemaHeroProps {
 }
 
 export function CinemaHero({ onPlayFeatured, isModalOpen }: CinemaHeroProps) {
-  const featuredReel = PORTFOLIO_REELS[4]; // Festival Opening & Crowd Drop (trimmed crisp stage opener)
+  const featuredReel =
+    PORTFOLIO_REELS.find((r) => r.id === 'uf-aftermovie-opener') ?? PORTFOLIO_REELS[0];
   const bgVideoRef = useRef<HTMLVideoElement>(null);
   const [allowBgMotion, setAllowBgMotion] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;

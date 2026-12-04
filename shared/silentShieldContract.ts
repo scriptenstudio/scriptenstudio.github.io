@@ -1,6 +1,6 @@
 export const SILENT_SHIELD_DIFFICULTY_NORMAL = 14;
 export const SILENT_SHIELD_DIFFICULTY_ELEVATED = 17;
-export const SILENT_SHIELD_TTL_MS = 2 * 60 * 60 * 1000;
+export const SILENT_SHIELD_TTL_MS = 20 * 60 * 1000;
 
 const DISPOSABLE_EMAIL_DOMAINS = new Set([
   '10minutemail.com',

@@ -53,7 +53,7 @@ export function App() {
         ref={stageWorldRef}
         inert={Boolean(activeReel)}
         aria-hidden={Boolean(activeReel) || undefined}
-        className="min-h-screen overflow-x-clip will-change-transform"
+        className="min-h-screen overflow-x-clip"
       >
         <Masthead activeSection={activeSection} brandDissolved={brandDissolved} />
 
