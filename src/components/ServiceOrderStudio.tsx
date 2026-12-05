@@ -778,6 +778,7 @@ export function ServiceOrderStudio() {
           email: clientEmail.trim(),
           company: companyName.trim(),
           vatOrTaxId: vatOrTaxId.trim(),
+          signatureDataUrl: clientSignatureDataUrl,
         },
         project: {
           title: projectTitle.trim(),

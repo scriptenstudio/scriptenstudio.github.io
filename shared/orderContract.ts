@@ -794,7 +794,7 @@ export function buildProductionBriefText(params: {
   referenceUrl: string;
 }): string {
   const lines = [
-    `BOOKING REFERENCE: ${params.invoiceId}`,
+    `INVOICE REFERENCE: ${params.invoiceId}`,
     `PROJECT: ${params.projectTitle}`,
     `CLIENT: ${params.clientName} (${params.clientEmail})${params.companyName ? ` · ${params.companyName}` : ''}`,
     `TARGET DELIVERY: ${params.deliveryDate}`,
@@ -816,7 +816,7 @@ export function buildProductionBriefText(params: {
       : []),
     ``,
     `STUDIO NET TOTAL: $${params.quote.studioTotalUsd} USD`,
-    `SETTLEMENT: Secure Contra payment link + PDF statement sent to ${params.clientEmail} (est. $${params.quote.contraFeeLowUsd}–$${params.quote.contraFeeHighUsd} Contra platform & card/SEPA fee).`,
+    `SETTLEMENT: Secure Contra checkout link follows upon studio confirmation (payment processing fees calculate automatically at checkout).`,
   ];
 
   if (params.pronunciationNotes.trim() || params.metrics.pronunciationNotes.length > 0) {

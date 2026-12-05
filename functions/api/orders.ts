@@ -141,6 +141,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   const companyName = clampString(clientInput.company, ORDER_INPUT_LIMITS.companyName);
   const vatOrTaxId = clampString(clientInput.vatOrTaxId, ORDER_INPUT_LIMITS.vatOrTaxId);
+  const rawSig = typeof clientInput.signatureDataUrl === 'string' ? clientInput.signatureDataUrl.trim() : '';
+  const signatureDataUrl = /^data:image\/png;base64,[A-Za-z0-9+/=]{16,80000}$/.test(rawSig) ? rawSig : '';
 
   if (clientName.length < 2) {
     return jsonNoStore({ ok: false, error: 'invalid_client_name' }, 400);
@@ -283,6 +285,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       email: clientEmail,
       company: companyName,
       vatOrTaxId,
+      signatureDataUrl,
     },
     project: {
       title: projectTitle,
@@ -292,9 +295,15 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       format: formatSpec.label,
       licensing: serverQuote.usageTier.label,
       billedWords: serverQuote.billedWords,
+      scriptWordCount: metrics.wordCount,
+      estDurationLabel: metrics.estimatedDurationLabel,
       tracks: serverQuote.festivalTrackCount,
       turnaround,
       deliveryDate,
+      pronunciationNotes:
+        pronunciationNotes || (metrics.pronunciationNotes.length > 0 ? metrics.pronunciationNotes.join(', ') : ''),
+      referenceUrl,
+      scriptText: scriptText.slice(0, ORDER_INPUT_LIMITS.briefScriptEmailMax),
     },
     briefText,
   };
