@@ -1247,7 +1247,7 @@ export function ServiceOrderStudio() {
                                     <span className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#F4F1EE]">
                                       Script Word Count
                                     </span>
-                                    <span className="mt-0.5 block text-[11.5px] font-medium text-amber-400">
+                                    <span className="mt-0.5 block text-[11px] leading-snug text-[#A89E9E]">
                                       {rateSublabel}
                                     </span>
                                   </div>
@@ -1278,7 +1278,7 @@ export function ServiceOrderStudio() {
                                       aria-label="Word count value"
                                       className="h-full w-20 bg-transparent px-2 text-center font-sans text-xl font-bold tabular-nums text-[#F4F1EE] focus:outline-none [appearance:textfield] sm:w-24 sm:text-2xl [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                     />
-                                    <span className="flex h-full items-center border-l border-white/15 bg-white/[0.03] px-3 font-sans text-base font-bold tracking-wider text-[#FF4D4D] select-none sm:text-lg">
+                                    <span className="flex h-full items-center border-l border-white/15 bg-white/[0.03] px-3 font-sans text-base font-bold tracking-wider text-emerald-400 select-none sm:text-lg">
                                       W
                                     </span>
                                   </div>
@@ -2267,27 +2267,23 @@ export function ServiceOrderStudio() {
                               </ul>
                             </div>
 
-                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                              <div className="border border-[#C41414] bg-[#FDF4F4] p-2.5 text-[10.5px] leading-snug text-[#2B1B1B]">
-                                <span className="block font-bold uppercase text-[#C41414]">
-                                  Est. Contra Fee (+${generatedInvoice.snapshot.contraFeeLowUsd}–${generatedInvoice.snapshot.contraFeeHighUsd})
-                                </span>
-                                <span>
-                                  Est. buyer checkout:{' '}
-                                  <strong>
-                                    ${generatedInvoice.snapshot.estTotalWithContraLowUsd}–$
-                                    {generatedInvoice.snapshot.estTotalWithContraHighUsd}
-                                  </strong>
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between bg-[#09090B] px-3.5 py-2.5 text-white">
-                                <span className="text-[10.5px] font-bold uppercase tracking-wider">
-                                  Studio Net Total
-                                </span>
-                                <span className="font-sans text-lg font-bold tabular-nums text-emerald-400">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between bg-[#09090B] px-4 py-3 text-white">
+                                <div>
+                                  <span className="block text-[10.5px] font-bold uppercase tracking-wider">
+                                    Studio Net Total
+                                  </span>
+                                  <span className="block text-[9.5px] text-[#A89E9E]">
+                                    Payable to Vellex · Scripten Studio (100% net rate)
+                                  </span>
+                                </div>
+                                <span className="font-sans text-xl font-bold tabular-nums text-emerald-400">
                                   ${generatedInvoice.snapshot.studioTotalUsd.toFixed(2)} USD
                                 </span>
                               </div>
+                              <p className="border border-[#E4E4EA] bg-[#FAFAFC] px-3 py-1.5 text-[10px] leading-snug text-[#4A4A55]">
+                                Standard processor &amp; Contra checkout fees (Card / SEPA / ACH) calculate automatically at payment.
+                              </p>
                             </div>
 
                             {/* Script Metrics & Direction Preview synced with PDF */}

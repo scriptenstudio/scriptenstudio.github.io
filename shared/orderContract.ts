@@ -84,30 +84,30 @@ export const FESTIVAL_AUDIENCE_TIERS: FestivalAudienceTier[] = [
   {
     id: 'stage_1k_3k',
     label: '1,000 – 3,000 Guests — Regional Event / Stage',
-    sublabel: 'Includes up to 5 artist/stage tracks, 500 words & single-event PA',
+    sublabel: 'Includes up to 3 artist/stage tracks, 300 words & single-event PA',
     basePriceUsd: 300,
-    includedTracks: 5,
-    includedWords: 500,
+    includedTracks: 3,
+    includedWords: 300,
     extraTrackPriceUsd: FESTIVAL_OVERFLOW_TRACK_PRICE_USD,
     badge: '$300',
   },
   {
     id: 'festival_3k_7k',
     label: '3,000 – 7,500 Guests — Major Festival (~5k Crowd)',
-    sublabel: 'Includes up to 8 artist/stage tracks, 800 words & single-event PA',
+    sublabel: 'Includes up to 4 artist/stage tracks, 400 words & single-event PA',
     basePriceUsd: 500,
-    includedTracks: 8,
-    includedWords: 800,
+    includedTracks: 4,
+    includedWords: 400,
     extraTrackPriceUsd: FESTIVAL_OVERFLOW_TRACK_PRICE_USD,
     badge: '$500',
   },
   {
     id: 'arena_7k_20k',
     label: '7,500 – 20,000+ Guests — Arena / Mega Mainstage',
-    sublabel: 'Includes up to 12 artist/stage tracks, 1,200 words & single-event PA',
+    sublabel: 'Includes up to 8 artist/stage tracks, 800 words & single-event PA',
     basePriceUsd: 790,
-    includedTracks: 12,
-    includedWords: 1200,
+    includedTracks: 8,
+    includedWords: 800,
     extraTrackPriceUsd: FESTIVAL_OVERFLOW_TRACK_PRICE_USD,
     badge: '$790',
   },
@@ -381,8 +381,11 @@ export function getStudioAddonsForScope(params: {
     190 + extraImpactTracks * 35 + extraImpactBlocks * 35;
 
   const extraFullDesignBlocks =
-    billedWords > 500 ? Math.ceil((billedWords - 500) / 500) : 0;
-  const fullSoundDesignPriceUsd = 590 + extraFullDesignBlocks * 45;
+    categoryId !== 'festivals' && billedWords > 500
+      ? Math.ceil((billedWords - 500) / 500)
+      : 0;
+  const fullSoundDesignPriceUsd =
+    590 + extraImpactTracks * 65 + extraFullDesignBlocks * 45;
 
   const splitPriceUsd = categoryId === 'ads' ? 40 : 25;
   const splitLabel =
@@ -446,7 +449,9 @@ export function getStudioAddonsForScope(params: {
       id: 'music_sound_mix',
       label: 'Tier 3 Mix: Full Custom Score & Stereo Sound Design',
       detail:
-        'Bespoke custom scoring, layered atmospheric foley & finished stereo theatrical mixdown',
+        categoryId === 'festivals'
+          ? 'Bespoke custom scoring, layered atmospheric foley & finished stereo mixdown (up to 3 tracks, +$65/extra)'
+          : 'Bespoke custom scoring, layered atmospheric foley & finished stereo theatrical mixdown',
       priceUsd: fullSoundDesignPriceUsd,
     },
   ];

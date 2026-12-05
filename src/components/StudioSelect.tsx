@@ -144,25 +144,37 @@ export function StudioSelect<T extends string>({
     }
 
     originRectRef.current = triggerRef.current?.getBoundingClientRect() ?? originRectRef.current;
-    const vec = getMorphVector();
     const card = dialogCardRef.current;
-    setPhase('closing');
-    setBackdropVisible(false);
 
-    card.style.transition =
-      'transform 190ms cubic-bezier(0.32, 0, 0.67, 0), opacity 165ms ease-in';
-    if (vec) {
-      card.style.transform = `translate3d(${vec.dx}px, ${vec.dy}px, 0) scale(${vec.sx}, ${vec.sy})`;
-    } else {
-      card.style.transform = 'translate3d(0, 14px, 0) scale(0.92)';
-    }
-    card.style.opacity = '0';
+    // Reset card to committed open layout transform BEFORE animating back so inverse morph never skips
+    card.style.transition = 'none';
+    card.style.transform = 'translate3d(0, 0, 0) scale(1, 1)';
+    card.style.opacity = '1';
+    void card.offsetWidth;
+
+    const vec = getMorphVector();
+    setPhase('closing');
+
+    requestAnimationFrame(() => {
+      if (!dialogCardRef.current) return;
+      setBackdropVisible(false);
+      dialogCardRef.current.style.transition =
+        'transform 250ms cubic-bezier(0.32, 0.72, 0, 1), opacity 210ms cubic-bezier(0.4, 0, 1, 1)';
+      if (vec) {
+        dialogCardRef.current.style.transform = `translate3d(${vec.dx}px, ${vec.dy}px, 0) scale(${vec.sx}, ${vec.sy})`;
+      } else {
+        dialogCardRef.current.style.transform = 'translate3d(0, 16px, 0) scale(0.92)';
+      }
+      dialogCardRef.current.style.opacity = '0';
+    });
 
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null;
       setPhase('closed');
-      triggerRef.current?.focus?.({ preventScroll: true });
-    }, 195);
+      window.setTimeout(() => {
+        triggerRef.current?.focus?.({ preventScroll: true });
+      }, 0);
+    }, 265);
   }, [getMorphVector, phase]);
 
   useLayoutEffect(() => {
@@ -208,11 +220,18 @@ export function StudioSelect<T extends string>({
   }, []);
 
   useEffect(() => {
-    if (!isInteractiveOpen) return;
+    if (!isMounted) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const releaseInert = acquireStageInert();
+    return () => {
+      releaseInert();
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isMounted]);
 
+  useEffect(() => {
+    if (!isInteractiveOpen) return;
     const selectedIdx = Math.max(
       0,
       options.findIndex((o) => o.value === value)
@@ -243,8 +262,6 @@ export function StudioSelect<T extends string>({
     document.addEventListener('keydown', onKey);
     return () => {
       window.clearTimeout(focusTimer);
-      releaseInert();
-      document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
     };
   }, [closeModal, isInteractiveOpen, options, value]);

@@ -598,7 +598,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   const contraSteps = [
     `1. Studio Confirmation: Brief (${payload.invoiceId}) & script timing confirmed for ${dueDisplay}.`,
     `2. Contra Payment Link: A secure checkout link is emailed to ${safeEmail} (Card, SEPA, or ACH).`,
-    `3. Single-Invoice Settlement: Est. $${payload.quote.contraFeeLowUsd}–$${payload.quote.contraFeeHighUsd} Contra fee applies at checkout (est. $${payload.quote.estTotalWithContraLowUsd}–$${payload.quote.estTotalWithContraHighUsd} total). Contra issues your official Paid receipt automatically upon payment.`,
+    `3. Single-Invoice Settlement: Net Studio Total ($${payload.quote.studioTotalUsd.toFixed(2)} USD) is settled via Contra; checkout fees calculate automatically at payment and Contra issues your official Paid receipt.`,
   ];
   const wrappedContra: string[] = [];
   for (const s of contraSteps) {
@@ -665,35 +665,37 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     colGreen
   );
 
-  // Slim Contra Estimate Strip attached right below
+  // Slim Neutral Contra Note Strip attached cleanly below Net Total
   page.drawRectangle({
     x: totalBoxX,
     y: y - ledgerH,
     width: totalBoxW,
     height: ledgerH - 34,
-    color: colCrimsonSoft,
-    borderColor: colCrimson,
-    borderWidth: 0.7,
+    color: colSurface,
+    borderColor: colRule,
+    borderWidth: 0.65,
   });
   drawTextSafe(
     page,
-    `Est. Contra Fee (+$${payload.quote.contraFeeLowUsd}–$${payload.quote.contraFeeHighUsd}):`,
+    'Contra Checkout Fees (Card / SEPA / ACH):',
     {
       x: totalBoxX + 10,
       y: y - 44,
-      size: 6.7,
+      size: 6.5,
       font: fontSemi,
-      color: colCrimson,
+      color: colCharcoal,
     }
   );
-  drawRightOn(
+  drawTextSafe(
     page,
-    `$${payload.quote.estTotalWithContraLowUsd} – $${payload.quote.estTotalWithContraHighUsd}`,
-    RIGHT_EDGE - 10,
-    y - Math.min(ledgerH - 6, 52),
-    7.8,
-    fontBold,
-    colCharcoal
+    'Calculated automatically by Contra at payment.',
+    {
+      x: totalBoxX + 10,
+      y: y - Math.min(ledgerH - 6, 52),
+      size: 6.5,
+      font: fontReg,
+      color: colMuted,
+    }
   );
 
   y -= ledgerH + 8;

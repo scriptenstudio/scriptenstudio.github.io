@@ -104,7 +104,7 @@ function getOrCreateOrdersSheet_() {
 }
 
 /**
- * Generates an authoritative Booking Statement PDF strictly from Cloudflare-validated
+ * Generates an authoritative Studio Invoice PDF strictly from Cloudflare-validated
  * server data — zero client-uploaded PDF bytes are ever accepted or stamped.
  */
 function buildServerStatementPdf_(params) {
@@ -141,7 +141,7 @@ function buildServerStatementPdf_(params) {
     '</style></head><body>' +
     '<div class="hdr">' +
     '<div style="font-size:15px;font-weight:700;letter-spacing:1px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
-    '<div style="color:#ff5e5e;font-size:10px;margin-top:4px;">AUTHORITATIVE BOOKING SUMMARY &middot; REF: ' +
+    '<div style="color:#ff5e5e;font-size:10px;margin-top:4px;">STUDIO INVOICE &middot; ORDER CONFIRMED &middot; REF: ' +
     escapeHtml_(params.invoiceId) +
     ' &middot; ISSUED: ' +
     escapeHtml_(params.issueDate) +
@@ -168,12 +168,12 @@ function buildServerStatementPdf_(params) {
       : '') +
     '<div class="tot">Studio Net Total: $' +
     Number(params.totalUsd || 0) +
-    ' USD <span style="font-size:10.5px;font-weight:400;color:#555;">(Status: Pending Studio Review & Contra Escrow Checkout)</span></div>' +
+    ' USD <span style="font-size:10.5px;font-weight:400;color:#555;">(Order Confirmed · Contra Checkout Link Follows · Processing fees calculated at checkout)</span></div>' +
     '<div class="pre">' +
     escapeHtml_(String(params.briefText || '').slice(0, 20000)) +
     '</div></body></html>';
 
-  const safeName = 'Scripten-Studio-Summary-' + String(params.invoiceId).replace(/[^A-Za-z0-9_-]/g, '') + '.pdf';
+  const safeName = 'Scripten-Studio-Invoice-' + String(params.invoiceId).replace(/[^A-Za-z0-9_-]/g, '') + '.pdf';
   return Utilities.newBlob(html, 'text/html', safeName).getAs('application/pdf').setName(safeName);
 }
 
@@ -253,7 +253,7 @@ function doPost(e) {
         Number(project.tracks || 1),
         sanitizeSheetCell_(project.turnaround || '', 60),
         sanitizeSheetCell_(project.deliveryDate || '', 24),
-        'PENDING STUDIO REVIEW · AWAITING CONTRA LINK',
+        'CONFIRMED ORDER · AWAITING CONTRA LINK',
         sanitizeSheetCell_(data.briefText || '', 45000),
       ]);
 
@@ -286,6 +286,22 @@ function doPost(e) {
         ' — ' +
         cleanProjectTitle;
 
+      const contraDispatchPayload = {
+        invoiceId: invoiceIdClean,
+        clientName: cleanClientName,
+        clientEmail: clientEmail,
+        company: String(client.company || '').trim(),
+        projectTitle: cleanProjectTitle,
+        dueDate: String(project.deliveryDate || '').trim(),
+        studioNetTotalUsd: totalUsd,
+        lineItems: (Array.isArray(data.lineItems) ? data.lineItems : []).map(function (it) {
+          return {
+            label: String(it.label || ''),
+            amountUsd: Number(it.amountUsd || 0),
+          };
+        }),
+      };
+
       const studioBody = [
         'New voiceover commission received from Scripten Studio Order Builder.',
         '',
@@ -297,8 +313,11 @@ function doPost(e) {
         '',
         'NEXT ACTION:',
         '1. Review brief & confirm availability.',
-        '2. Generate Contra payment link / custom offer for $' + totalUsd + ' USD.',
-        '3. Reply directly to ' + clientEmail + ' with the payment link.',
+        '2. Create Contra Invoice or Project (custom PDF option) for exact net $' + totalUsd + ' USD.',
+        '3. Reply directly to ' + clientEmail + ' or dispatch via Contra MCP.',
+        '',
+        '--- [CONTRA_MCP_DISPATCH] ---',
+        JSON.stringify(contraDispatchPayload),
         '',
         '--- FULL BRIEF ---',
         String(data.briefText || '').slice(0, 45000),
@@ -335,7 +354,7 @@ function doPost(e) {
             'Studio Net Total: $' + totalUsd + ' USD',
             'Target Delivery: ' + (project.deliveryDate || ''),
             '',
-            'An authoritative booking summary PDF is attached. Once we confirm studio availability, we will send your secure Contra escrow checkout link directly to this email address.',
+            'Your signed Studio Invoice PDF is attached. Once we confirm studio availability, we will send your secure Contra checkout link directly to this email address.',
             '',
             'Best regards,',
             'Vellex · Scripten Studio',
@@ -346,7 +365,7 @@ function doPost(e) {
             to: clientEmail,
             replyTo: STUDIO_NOTIFICATION_EMAIL,
             name: 'Scripten Studio',
-            subject: 'Booking Received · ' + invoiceIdClean + ' — Vellex / Scripten Studio',
+            subject: 'Order Confirmed · Studio Invoice ' + invoiceIdClean + ' — Vellex / Scripten Studio',
             body: clientBody,
             attachments: attachments,
           });
