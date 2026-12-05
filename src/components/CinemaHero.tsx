@@ -133,9 +133,9 @@ export function CinemaHero({ onPlayFeatured, isModalOpen }: CinemaHeroProps) {
           </div>
 
           <p className="mt-4 max-w-xl text-xs leading-relaxed text-[#B8AEAC] sm:mt-5 sm:text-base">
-            Isolated studio voice tracks recorded in Neutral / Transatlantic English and cleaned in
-            Adobe Audition (48kHz / 24-bit WAV &amp; MP3). Delivered voice-only by default — optional
-            music mixing and video sync available when needed.
+            Isolated studio voice tracks recorded in Neutral / Transatlantic English and mastered in
+            Adobe Audition (48kHz / 24-bit WAV &amp; MP3). Delivered pure voice-only — zero baked-in
+            music or sound effects, ready for your editor or live stage PA.
           </p>
 
           <div

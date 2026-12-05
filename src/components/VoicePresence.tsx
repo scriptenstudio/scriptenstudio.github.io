@@ -47,9 +47,9 @@ export function VoicePresence() {
 
           <p className="mt-6 text-sm leading-relaxed text-[#A89E9E] sm:text-base">
             The video reels above showcase Vellex inside finished festival, commercial, and film
-            productions. Standard delivery is the isolated Neutral / Transatlantic English vocal
-            track only — cleaned, de-breathed, and leveled in Adobe Audition with zero music, SFX,
-            or video sync baked in (unless added as optional upgrades in Step 3).
+            productions. Every studio session delivers the pure isolated Neutral / Transatlantic
+            English vocal track only — cleaned, de-breathed, and mastered in Adobe Audition with
+            zero music beds or SFX baked in (optional timed sync to your video cut available).
           </p>
 
           <dl className="mt-8 border-t cinema-rule">

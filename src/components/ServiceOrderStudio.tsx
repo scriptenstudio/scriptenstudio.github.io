@@ -547,17 +547,7 @@ export function ServiceOrderStudio() {
 
   const toggleAddon = (id: AddonId) => {
     if (id === 'rush_24h' && !quote.rushEligible) return;
-    setAddons((prev) => {
-      if (prev.includes(id)) return prev.filter((x) => x !== id);
-      const isMixTier =
-        id === 'music_bed_mix' || id === 'sfx_impact_mix' || id === 'music_sound_mix';
-      const next = isMixTier
-        ? prev.filter(
-            (x) => x !== 'music_bed_mix' && x !== 'sfx_impact_mix' && x !== 'music_sound_mix'
-          )
-        : prev;
-      return [...next, id];
-    });
+    setAddons((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const applyPreviousOrder = (prev: StoredClientOrder, startStep: WorkflowStepIndex = 0) => {
@@ -1421,7 +1411,7 @@ export function ServiceOrderStudio() {
                               Optional Production Add-Ons
                             </p>
                             <span className="text-[10px] text-[#A89E9E]">
-                              Base delivery is isolated voice only (Audition clean WAV)
+                              Pure isolated voice only · no music or SFX (Audition-mastered WAV + MP3)
                             </span>
                           </div>
                           <div className="space-y-2">

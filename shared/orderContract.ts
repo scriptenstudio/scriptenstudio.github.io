@@ -18,9 +18,6 @@ export type VocalToneId =
 
 export type AddonId =
   | 'rush_24h'
-  | 'music_bed_mix'
-  | 'sfx_impact_mix'
-  | 'music_sound_mix'
   | 'video_sync'
   | 'split_files';
 
@@ -28,9 +25,6 @@ export const RUSH_ELIGIBLE_MAX_WORDS = 2500;
 export const FESTIVAL_OVERFLOW_TRACK_PRICE_USD = 25;
 export const ALL_VALID_ADDON_IDS: readonly AddonId[] = [
   'rush_24h',
-  'music_bed_mix',
-  'sfx_impact_mix',
-  'music_sound_mix',
   'video_sync',
   'split_files',
 ];
@@ -312,8 +306,8 @@ export const VOCAL_TONES: { id: VocalToneId; label: string; sublabel: string }[]
 export const DELIVERABLE_FORMATS: { id: DeliverableFormatId; label: string; sublabel: string }[] = [
   {
     id: 'wav_mp3_both',
-    label: '48kHz / 24-Bit Clean Voice WAV + 320kbps MP3',
-    sublabel: 'Isolated voice cleaned & leveled in Adobe Audition (matches site reels · Default)',
+    label: '48kHz / 24-Bit Mastered Voice WAV + 320kbps MP3',
+    sublabel: 'Pure isolated vocal cleaned, leveled & mastered in Adobe Audition (Default)',
   },
   {
     id: 'dry_wav_only',
@@ -357,35 +351,16 @@ export function getRequiredLeadDays(isExpressRush: boolean, billedWords = 150): 
 export function getStudioAddonsForScope(params: {
   categoryId: ServiceCategoryId;
   billedWords: number;
-  festivalTrackCount: number;
+  festivalTrackCount?: number;
   productionSubtotalUsd: number;
 }): StudioAddonDisplaySpec[] {
-  const { categoryId, billedWords, festivalTrackCount, productionSubtotalUsd } = params;
+  const { categoryId, billedWords, productionSubtotalUsd } = params;
   const rushEligible = isRushEligible(billedWords);
   const rushPriceUsd = Math.max(45, Math.round(productionSubtotalUsd * 0.3));
 
   const extraVideoSyncBlocks =
     billedWords > 500 ? Math.ceil((billedWords - 500) / 500) : 0;
   const videoSyncPriceUsd = 45 + extraVideoSyncBlocks * 15;
-
-  const extraMusicBlocks = billedWords > 300 ? Math.ceil((billedWords - 300) / 500) : 0;
-  const musicBedPriceUsd = 90 + extraMusicBlocks * 25;
-
-  const extraImpactTracks =
-    categoryId === 'festivals' ? Math.max(0, festivalTrackCount - 3) : 0;
-  const extraImpactBlocks =
-    categoryId !== 'festivals' && billedWords > 300
-      ? Math.ceil((billedWords - 300) / 500)
-      : 0;
-  const sfxImpactPriceUsd =
-    190 + extraImpactTracks * 35 + extraImpactBlocks * 35;
-
-  const extraFullDesignBlocks =
-    categoryId !== 'festivals' && billedWords > 500
-      ? Math.ceil((billedWords - 500) / 500)
-      : 0;
-  const fullSoundDesignPriceUsd =
-    590 + extraImpactTracks * 65 + extraFullDesignBlocks * 45;
 
   const splitPriceUsd = categoryId === 'ads' ? 40 : 25;
   const splitLabel =
@@ -426,33 +401,6 @@ export function getStudioAddonsForScope(params: {
           ? `Pacing & pauses matched to your picture edit ($45 base + $15/extra 500w at ${billedWords}w)`
           : 'Voice pacing and timed pauses cut to match your picture lock or rough edit (up to 500w)',
       priceUsd: videoSyncPriceUsd,
-    },
-    {
-      id: 'music_bed_mix',
-      label: 'Tier 1 Mix: Licensed Music Bed + Vocal Ducking',
-      detail:
-        extraMusicBlocks > 0
-          ? `Curated background bed ducked cleanly behind vocals ($90 base + $25/extra 500w)`
-          : 'Curated music track cleanly ducked and leveled behind the voiceover recording',
-      priceUsd: musicBedPriceUsd,
-    },
-    {
-      id: 'sfx_impact_mix',
-      label: 'Tier 2 Mix: Festival / Promo SFX Impact Mix',
-      detail:
-        categoryId === 'festivals'
-          ? 'Stadium risers, sub-drops, cinematic impacts & music bed (up to 3 tracks, +$35/extra)'
-          : 'Cinematic risers, hits, transitions & ducked music bed matching our site promo reels',
-      priceUsd: sfxImpactPriceUsd,
-    },
-    {
-      id: 'music_sound_mix',
-      label: 'Tier 3 Mix: Full Custom Score & Stereo Sound Design',
-      detail:
-        categoryId === 'festivals'
-          ? 'Bespoke custom scoring, layered atmospheric foley & finished stereo mixdown (up to 3 tracks, +$65/extra)'
-          : 'Bespoke custom scoring, layered atmospheric foley & finished stereo theatrical mixdown',
-      priceUsd: fullSoundDesignPriceUsd,
     },
   ];
 
@@ -700,22 +648,7 @@ export function calculateOrderQuote(params: {
     includedTag: usageTier.priceUsd === 0 ? 'INCLUDED' : undefined,
   });
 
-  const rawAddons = Array.from(new Set(params.addons));
-  // Enforce mutually exclusive 3-tier audio production ladder (Tier 3 > Tier 2 > Tier 1)
-  const exclusiveMixId = rawAddons.includes('music_sound_mix')
-    ? 'music_sound_mix'
-    : rawAddons.includes('sfx_impact_mix')
-      ? 'sfx_impact_mix'
-      : rawAddons.includes('music_bed_mix')
-        ? 'music_bed_mix'
-        : null;
-
-  const dedupedAddons = rawAddons.filter((id) => {
-    if (id === 'music_bed_mix' || id === 'sfx_impact_mix' || id === 'music_sound_mix') {
-      return id === exclusiveMixId;
-    }
-    return true;
-  });
+  const dedupedAddons = Array.from(new Set(params.addons));
 
   const addonsSelected: InvoiceLineItem[] = [];
   for (const id of dedupedAddons) {

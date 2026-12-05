@@ -6,7 +6,7 @@
 - **Voice Artist:** Vellex (Male · Deep baritone register, Neutral / Transatlantic International English)
 - **Studio:** Scripten Studio
 - **Recording Language:** English only
-- **Standard Deliverable:** Pure isolated vocal track cleaned and leveled in Adobe Audition (48kHz / 24-bit WAV + 320kbps MP3) — matches site sample reels, with zero baked-in music, SFX, or video sync unless ordered as an optional upgrade. Raw unprocessed booth WAV also available.
+- **Standard Deliverable:** Pure isolated vocal track cleaned, leveled, and mastered in Adobe Audition (48kHz / 24-bit WAV + 320kbps MP3) — zero background music or SFX. Raw unprocessed booth WAV also available.
 - **Turnaround:** 48h standard delivery (≤1,000 words), 3 business days (1,001–3,500w), 5 business days (3,501–10,000w), 7+ days (>10,000w); 24h priority rush available up to 2,500 words. Includes 2 tone or pacing pickup rounds within 7 days on the original script.
 - **AI Exclusion:** Strictly human performance — excluded from AI voice cloning, synthetic TTS models, or dataset training.
 
@@ -27,11 +27,7 @@
 - **Documentary Upgrades:** Paid Promo & Corporate Distribution (`+$150`), SVOD Streaming & Broadcast TV (`+$380`).
 - **24h Priority Rush Delivery:** `+30%` of voice production fee (`$45` minimum, available up to 2,500 words).
 - **A/B Hook & Cutdown Pack / Split Audio Files:** `+$40` up to 3 hooks (`Ads`) or `+$25` up to 5 section splits (`Documentary`).
-- **Optional: Time-Synced Voice to Video:** `$45` base (up to 500 words, `+$15` per extra 500w).
-- **Optional Audio Mix Ladder:**
-  - Tier 1 Licensed Music Bed + Ducking: `$90` base (`+$25` per extra 500w above 300w)
-  - Tier 2 Festival / Promo SFX Impact Mix (risers, sub-drops & music bed): `$190` base (`+$35` per extra track/500w)
-  - Tier 3 Full Custom Score & Stereo Sound Design: `$590` base (`+$45` per extra 500w)
+- **Optional: Time-Synced Voice to Video:** `$45` base (up to 500 words, `+$15` per extra 500w). Pure vocal delivery only — no background music beds or sound effects.
 
 ## Booking & Policies
 - Session Configurator & Signed PDF Statement: https://scripten.agency/#order

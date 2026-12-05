@@ -6,8 +6,7 @@
 - **YouTube Documentaries & Film:** Steady low-register long-form narration, video essays, and animated short teasers.
 
 ## Audio Engineering Notes
-- Base booking includes **pure isolated voice only**: recorded inside an acoustically treated booth, cleaned for breaths/plosives and gently leveled in Adobe Audition so editors drop the WAV straight into their mix.
-- Background music beds, sound design, and timed video sync are NOT forced onto base files; they are offered solely as explicit optional upgrades in Step 3 of the Session Builder.
+- All deliveries are **pure isolated mastered voice only** (cleaned for breaths/plosives and broadcast-leveled in Adobe Audition with zero music beds or SFX) so editors and live FOH sound engineers can drop the WAV straight into their timeline or PA deck. Timed video sync and split vocal cuts are optional voice add-ons in Step 3.
 
 ## Client Feedback
 - "You did it super well again, you nailed it! No comments or edits, ten out of ten!" — Mainstage Event Producer, Belgium
