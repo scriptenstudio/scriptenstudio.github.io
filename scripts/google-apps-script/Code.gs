@@ -141,9 +141,39 @@ function getOrCreateOrdersSheet_() {
   return sheet;
 }
 
-function buildLineItemRowsHtml_(lineItems, darkHeaderText) {
+function buildLineItemRowsHtml_(lineItems, darkHeaderText, isDarkTheme) {
   return (lineItems || [])
     .map(function (item, idx) {
+      if (isDarkTheme) {
+        const bgDark = idx % 2 === 1 ? '#0c090b' : '#080608';
+        const rightCellDark = item.includedTag
+          ? '<span style="color:#34d399;font-weight:700;font-size:10px;letter-spacing:0.7px;white-space:nowrap;">' +
+            escapeHtml_(item.includedTag) +
+            '</span>'
+          : '<span style="color:#f4f1ee;font-weight:700;font-size:12px;white-space:nowrap;">' +
+            formatUsd_(item.amountUsd) +
+            '</span>';
+        return (
+          '<tr bgcolor="' +
+          bgDark +
+          '" style="background-color:' +
+          bgDark +
+          ';">' +
+          '<td style="padding:10px 12px;border-bottom:1px solid #1f171a;vertical-align:top;">' +
+          '<div style="color:#f4f1ee;font-weight:600;font-size:12px;line-height:1.35;">' +
+          escapeHtml_(item.label) +
+          '</div>' +
+          '<div style="color:#9e9494;font-size:10.5px;line-height:1.4;margin-top:2px;">' +
+          escapeHtml_(item.detail) +
+          '</div>' +
+          '</td>' +
+          '<td style="padding:10px 12px;border-bottom:1px solid #1f171a;text-align:right;vertical-align:top;">' +
+          rightCellDark +
+          '</td>' +
+          '</tr>'
+        );
+      }
+
       const bg = idx % 2 === 1 ? '#fafafc' : '#ffffff';
       const rightCell = item.includedTag
         ? '<span style="color:#0f7a3e;font-weight:700;font-size:10px;letter-spacing:0.6px;white-space:nowrap;">' +
@@ -386,18 +416,18 @@ function buildServerStatementPdf_(params) {
 }
 
 /**
- * Responsive Obsidian/Crimson HTML confirmation email matching site branding (Client Inbox).
+ * Full-bleed dark Obsidian & Crimson HTML confirmation email matching site identity.
  */
 function buildClientEmailHtml_(params) {
-  const rowsHtml = buildLineItemRowsHtml_(params.lineItems);
+  const rowsHtml = buildLineItemRowsHtml_(params.lineItems, null, true);
   return (
-    '<!doctype html><html><body style="margin:0;padding:0;background-color:#f2f2f5;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#16161a;">' +
-    '<table width="100%" cellspacing="0" cellpadding="0" style="background-color:#f2f2f5;padding:24px 12px;">' +
-    '<tr><td align="center">' +
-    '<table width="620" cellspacing="0" cellpadding="0" style="max-width:620px;width:100%;background-color:#ffffff;border:1px solid #dcdce4;border-collapse:collapse;">' +
+    '<!doctype html><html><body bgcolor="#050506" style="margin:0;padding:0;background-color:#050506;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ee;">' +
+    '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="width:100%;background-color:#050506;padding:28px 12px;">' +
+    '<tr><td align="center" bgcolor="#050506" style="background-color:#050506;">' +
+    '<table width="620" bgcolor="#0a0708" cellspacing="0" cellpadding="0" style="max-width:620px;width:100%;background-color:#0a0708;border:1px solid #3a1216;border-top:3px solid #e61919;border-collapse:collapse;">' +
     // Masthead
-    '<tr style="background-color:#070709;border-bottom:3px solid #c41414;">' +
-    '<td style="padding:20px 24px;">' +
+    '<tr bgcolor="#060506" style="background-color:#060506;border-bottom:1px solid #2b1316;">' +
+    '<td style="padding:18px 24px;">' +
     '<table width="100%" cellspacing="0" cellpadding="0"><tr>' +
     '<td style="vertical-align:middle;">' +
     '<table cellspacing="0" cellpadding="0"><tr>' +
@@ -407,86 +437,91 @@ function buildClientEmailHtml_(params) {
     '" alt="Vellex" width="28" height="44" style="display:block;border:0;" />' +
     '</td>' +
     '<td style="vertical-align:middle;">' +
-    '<div style="color:#f4f1ee;font-size:15px;font-weight:700;letter-spacing:0.6px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
+    '<div style="color:#f4f1ee;font-size:14.5px;font-weight:700;letter-spacing:0.6px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
     '<div style="color:#ff4d4d;font-size:10px;font-weight:600;letter-spacing:1.1px;margin-top:2px;">NEUTRAL ENGLISH VOICE OVER &middot; MASTERED AUDIO</div>' +
     '</td>' +
     '</tr></table>' +
     '</td>' +
     '<td style="text-align:right;vertical-align:middle;">' +
-    '<span style="display:inline-block;padding:4px 9px;background-color:#240406;border:1px solid #c41414;color:#ff6b6b;font-size:10px;font-weight:700;letter-spacing:0.9px;">' +
+    '<span style="display:inline-block;padding:4px 9px;background-color:#1c0507;border:1px solid #c41414;color:#ff6b6b;font-size:10px;font-weight:700;letter-spacing:0.9px;">' +
     escapeHtml_(params.invoiceId) +
     '</span>' +
     '</td>' +
     '</tr></table>' +
     '</td>' +
     '</tr>' +
-    // Greeting & KPI Strip
+    // Editorial Welcome Hero matching Website Section Header
     '<tr><td style="padding:26px 24px 18px 24px;">' +
-    '<div style="color:#c41414;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;">Session Confirmation</div>' +
-    '<h1 style="margin:6px 0 8px 0;font-size:21px;line-height:1.25;color:#09090c;font-weight:700;">We have your brief for ' +
+    '<div style="color:#ff4d4d;font-size:10.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;">Session Confirmation</div>' +
+    '<h1 style="margin:6px 0 8px 0;font-size:22px;line-height:1.22;color:#f4f1ee;font-weight:700;">Session locked for <span style="color:#ff4d4d;">' +
     escapeHtml_(params.projectTitle) +
-    '.</h1>' +
-    '<p style="margin:0;font-size:14px;line-height:1.55;color:#4a4a55;">Hi ' +
+    '</span>.</h1>' +
+    '<p style="margin:0;font-size:13.5px;line-height:1.6;color:#b8aeac;">Hi ' +
     escapeHtml_(params.clientName) +
-    ', thank you for commissioning Vellex / Scripten Studio. Your authoritative Studio Invoice PDF is attached to this email.</p>' +
+    ', thank you for commissioning Vellex / Scripten Studio. Your brief is archived cleanly and your Studio Invoice PDF is attached to this email.</p>' +
     '</td></tr>' +
-    // Obsidian KPI Total Card
-    '<tr><td style="padding:0 24px 18px 24px;">' +
-    '<table width="100%" cellspacing="0" cellpadding="0" style="background-color:#0b0b0f;border:1px solid #2a1114;border-collapse:collapse;">' +
+    // Dark Session Summary Total Card
+    '<tr><td style="padding:0 24px 16px 24px;">' +
+    '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="background-color:#050506;border:1px solid #3a1216;border-collapse:collapse;">' +
     '<tr>' +
-    '<td style="padding:14px 18px;vertical-align:middle;">' +
+    '<td style="padding:15px 18px;vertical-align:middle;">' +
     '<div style="color:#a89e9e;font-size:10px;font-weight:700;letter-spacing:1.2px;">STUDIO NET TOTAL</div>' +
-    '<div style="color:#34d399;font-size:24px;font-weight:700;margin-top:2px;">' +
+    '<div style="color:#34d399;font-size:26px;font-weight:700;margin-top:2px;">' +
     formatUsd_(params.totalUsd) +
-    ' <span style="font-size:13px;font-weight:600;color:#86efac;">USD</span></div>' +
+    ' <span style="font-size:13px;font-weight:600;color:#6ee7b7;">USD</span></div>' +
     '</td>' +
-    '<td style="padding:14px 18px;text-align:right;vertical-align:middle;">' +
+    '<td style="padding:15px 18px;text-align:right;vertical-align:middle;">' +
     '<div style="color:#a89e9e;font-size:10px;font-weight:700;letter-spacing:1px;">TARGET DELIVERY</div>' +
-    '<div style="color:#f4f1ee;font-size:14px;font-weight:600;margin-top:3px;">' +
+    '<div style="color:#f4f1ee;font-size:14.5px;font-weight:600;margin-top:3px;">' +
     escapeHtml_(params.deliveryDate) +
     '</div>' +
-    '<div style="color:#ff6b6b;font-size:11px;margin-top:2px;">' +
+    '<div style="color:#ff4d4d;font-size:11px;font-weight:600;margin-top:2px;">' +
     escapeHtml_(params.turnaround) +
     '</div>' +
     '</td>' +
     '</tr>' +
     '</table>' +
     '</td></tr>' +
-    // Itemized Schedule
+    // Dark Session Summary Deliverables (Site Sidebar Vibe)
     '<tr><td style="padding:0 24px 18px 24px;">' +
-    '<table width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e4e4ec;border-collapse:collapse;">' +
-    '<tr style="background-color:#09090c;"><th style="padding:8px 10px;text-align:left;color:#ffffff;font-size:10px;letter-spacing:0.8px;">SESSION SCOPE</th><th style="padding:8px 10px;text-align:right;color:#ffffff;font-size:10px;letter-spacing:0.8px;">AMOUNT</th></tr>' +
+    '<table width="100%" bgcolor="#080608" cellspacing="0" cellpadding="0" style="background-color:#080608;border:1px solid #24191b;border-collapse:collapse;">' +
+    '<tr bgcolor="#12090b" style="background-color:#12090b;"><th style="padding:8px 12px;text-align:left;color:#ff4d4d;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">SESSION SUMMARY</th><th style="padding:8px 12px;text-align:right;color:#a89e9e;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">RATE</th></tr>' +
     rowsHtml +
     '</table>' +
     '</td></tr>' +
-    // Clean Next Steps
+    // Website Confirmation Modal 01 / 02 / 03 Dark Cards
     '<tr><td style="padding:0 24px 20px 24px;">' +
-    '<table width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8f8fa;border-left:3px solid #c41414;border-collapse:collapse;">' +
-    '<tr><td style="padding:14px 16px;">' +
-    '<div style="color:#141418;font-size:11px;font-weight:700;letter-spacing:1px;margin-bottom:8px;">NEXT STEPS</div>' +
-    '<div style="font-size:12.5px;line-height:1.55;color:#35353d;">' +
-    '<strong>1. Script &amp; Timing Check:</strong> We verify pronunciation cues and studio calendar for ' +
+    '<div style="color:#a89e9e;font-size:10px;font-weight:700;letter-spacing:1.2px;margin-bottom:8px;">NEXT STEPS</div>' +
+    '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate;border-spacing:0 8px;">' +
+    '<tr><td bgcolor="#0d0b0d" style="background-color:#0d0b0d;border:1px solid #242126;padding:11px 14px;">' +
+    '<div style="color:#34d399;font-size:11.5px;font-weight:700;">01 &nbsp;&middot;&nbsp; Script &amp; Timing Check</div>' +
+    '<div style="color:#b8aeac;font-size:12px;line-height:1.45;margin-top:3px;">We verify pronunciation cues and confirm booth scheduling for ' +
     escapeHtml_(params.deliveryDate) +
-    '.<br>' +
-    '<strong>2. Secure Checkout Link:</strong> Once confirmed, we send your Contra payment link (Card, SEPA, or ACH). Contra issues your Paid receipt automatically.<br>' +
-    '<strong>3. Master Delivery:</strong> You receive pure isolated 48kHz / 24-bit WAV + MP3 files (2 pickup rounds included).' +
-    '</div>' +
+    '.</div>' +
+    '</td></tr>' +
+    '<tr><td bgcolor="#160608" style="background-color:#160608;border:1px solid #5c181d;padding:11px 14px;">' +
+    '<div style="color:#ff5454;font-size:11.5px;font-weight:700;">02 &nbsp;&middot;&nbsp; Contra Checkout Link</div>' +
+    '<div style="color:#dfd7d5;font-size:12px;line-height:1.45;margin-top:3px;">Once verified, we email your secure Contra link (Card, SEPA, or ACH). Contra issues your official Paid receipt automatically on payment.</div>' +
+    '</td></tr>' +
+    '<tr><td bgcolor="#0d0b0d" style="background-color:#0d0b0d;border:1px solid #242126;padding:11px 14px;">' +
+    '<div style="color:#f4f1ee;font-size:11.5px;font-weight:700;">03 &nbsp;&middot;&nbsp; Pure Mastered Voice Delivery</div>' +
+    '<div style="color:#b8aeac;font-size:12px;line-height:1.45;margin-top:3px;">Isolated 48kHz / 24-bit WAV + 320kbps MP3 delivered cleanly (2 free pickup rounds included).</div>' +
     '</td></tr>' +
     '</table>' +
     '</td></tr>' +
-    // Domain-aligned CTA Button + Footer
-    '<tr><td style="padding:0 24px 26px 24px;text-align:center;">' +
+    // Domain-aligned Crimson CTA + Dark Obsidian Footer
+    '<tr><td style="padding:0 24px 24px 24px;text-align:center;">' +
     '<a href="' +
     SITE_ORIGIN_URL +
-    '/#order" style="display:inline-block;padding:12px 24px;background-color:#c41414;color:#ffffff;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:1.1px;border-radius:2px;">VISIT SCRIPTEN STUDIO</a>' +
+    '/#order" style="display:inline-block;padding:12px 26px;background-color:#c41414;border:1px solid #e61919;color:#ffffff;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:1.2px;border-radius:2px;">VISIT SCRIPTEN STUDIO</a>' +
     '</td></tr>' +
-    '<tr style="background-color:#070709;"><td style="padding:16px 24px;text-align:center;color:#9b9596;font-size:11px;line-height:1.5;">' +
+    '<tr bgcolor="#050506" style="background-color:#050506;border-top:1px solid #241517;"><td style="padding:16px 24px;text-align:center;color:#8a8080;font-size:11px;line-height:1.55;">' +
     'Sent automatically because you confirmed a voiceover brief at <a href="' +
     SITE_ORIGIN_URL +
     '" style="color:#f4f1ee;text-decoration:none;">scripten.pages.dev</a>.<br>' +
     'Direct Studio Desk: <a href="mailto:' +
     STUDIO_NOTIFICATION_EMAIL +
-    '" style="color:#ff5454;text-decoration:none;">' +
+    '" style="color:#ff4d4d;text-decoration:none;">' +
     STUDIO_NOTIFICATION_EMAIL +
     '</a> &nbsp;&middot;&nbsp; Contra: contra.com/scripten' +
     '</td></tr>' +
@@ -496,10 +531,10 @@ function buildClientEmailHtml_(params) {
 }
 
 /**
- * Clean executive notification email for Studio Owner (zero raw JSON / debug text).
+ * Clean executive dark Obsidian notification email for Studio Owner (zero raw JSON / white boxes).
  */
 function buildStudioNotificationHtml_(params) {
-  const rowsHtml = buildLineItemRowsHtml_(params.lineItems);
+  const rowsHtml = buildLineItemRowsHtml_(params.lineItems, null, true);
   const replySubject = encodeURIComponent(
     'Your Scripten Studio Checkout & Session — ' + params.projectTitle + ' (' + params.invoiceId + ')'
   );
@@ -512,12 +547,12 @@ function buildStudioNotificationHtml_(params) {
     : '<span style="color:#8f8889;">None provided</span>';
 
   return (
-    '<!doctype html><html><body style="margin:0;padding:0;background-color:#0b0b0e;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ee;">' +
-    '<table width="100%" cellspacing="0" cellpadding="0" style="background-color:#0b0b0e;padding:24px 12px;">' +
-    '<tr><td align="center">' +
-    '<table width="640" cellspacing="0" cellpadding="0" style="max-width:640px;width:100%;background-color:#111116;border:1px solid #2e1518;border-collapse:collapse;">' +
+    '<!doctype html><html><body bgcolor="#050506" style="margin:0;padding:0;background-color:#050506;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ee;">' +
+    '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="width:100%;background-color:#050506;padding:24px 12px;">' +
+    '<tr><td align="center" bgcolor="#050506" style="background-color:#050506;">' +
+    '<table width="640" bgcolor="#0a0708" cellspacing="0" cellpadding="0" style="max-width:640px;width:100%;background-color:#0a0708;border:1px solid #3a1216;border-top:3px solid #e61919;border-collapse:collapse;">' +
     // Top Brand Header
-    '<tr style="background-color:#060608;border-bottom:3px solid #e61919;">' +
+    '<tr bgcolor="#060506" style="background-color:#060506;border-bottom:1px solid #2b1316;">' +
     '<td style="padding:18px 24px;">' +
     '<table width="100%" cellspacing="0" cellpadding="0"><tr>' +
     '<td style="vertical-align:middle;">' +
@@ -535,7 +570,7 @@ function buildStudioNotificationHtml_(params) {
     '<div style="color:#34d399;font-size:22px;font-weight:700;">' +
     formatUsd_(params.totalUsd) +
     ' USD</div>' +
-    '<div style="color:#ff6b6b;font-size:11px;font-weight:600;">Due ' +
+    '<div style="color:#ff4d4d;font-size:11px;font-weight:600;">Due ' +
     escapeHtml_(params.deliveryDate) +
     ' &middot; ' +
     escapeHtml_(params.turnaround) +
@@ -545,27 +580,27 @@ function buildStudioNotificationHtml_(params) {
     '</td></tr>' +
     // Copy-Ready Contra Quick Facts Card
     '<tr><td style="padding:20px 24px 14px 24px;">' +
-    '<div style="color:#ff5454;font-size:10px;font-weight:700;letter-spacing:1.2px;margin-bottom:8px;">CONTRA &amp; CLIENT BRIEF SUMMARY</div>' +
-    '<table width="100%" cellspacing="0" cellpadding="0" style="background-color:#070709;border:1px solid #26262e;border-collapse:collapse;font-size:12.5px;">' +
-    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1e26;color:#a89e9e;width:32%;">Client</td><td style="padding:8px 12px;border-bottom:1px solid #1e1e26;color:#ffffff;font-weight:600;">' +
+    '<div style="color:#ff4d4d;font-size:10px;font-weight:700;letter-spacing:1.2px;margin-bottom:8px;">CONTRA &amp; CLIENT BRIEF SUMMARY</div>' +
+    '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="background-color:#050506;border:1px solid #26191b;border-collapse:collapse;font-size:12.5px;">' +
+    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;width:32%;">Client</td><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#ffffff;font-weight:600;">' +
     escapeHtml_(params.clientName) +
     (params.company ? ' (' + escapeHtml_(params.company) + ')' : ' (Independent)') +
     '</td></tr>' +
-    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1e26;color:#a89e9e;">Email</td><td style="padding:8px 12px;border-bottom:1px solid #1e1e26;"><a href="mailto:' +
+    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Email</td><td style="padding:8px 12px;border-bottom:1px solid #1e1618;"><a href="mailto:' +
     escapeHtml_(params.clientEmail) +
     '" style="color:#34d399;text-decoration:none;font-weight:600;">' +
     escapeHtml_(params.clientEmail) +
     '</a></td></tr>' +
-    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1e26;color:#a89e9e;">Category &amp; Tier</td><td style="padding:8px 12px;border-bottom:1px solid #1e1e26;color:#f4f1ee;">' +
+    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Category &amp; Tier</td><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#f4f1ee;">' +
     escapeHtml_(params.category) +
     (params.audienceSize && params.audienceSize !== 'Standard' ? ' — ' + escapeHtml_(params.audienceSize) : '') +
     '</td></tr>' +
-    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1e26;color:#a89e9e;">Vocal &amp; Format</td><td style="padding:8px 12px;border-bottom:1px solid #1e1e26;color:#f4f1ee;">' +
+    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Vocal &amp; Format</td><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#f4f1ee;">' +
     escapeHtml_(params.tone) +
     ' &middot; ' +
     escapeHtml_(params.format) +
     '</td></tr>' +
-    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1e26;color:#a89e9e;">Volume &amp; Rights</td><td style="padding:8px 12px;border-bottom:1px solid #1e1e26;color:#f4f1ee;">' +
+    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Volume &amp; Rights</td><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#f4f1ee;">' +
     Number(params.billedWords || 0) +
     ' words &middot; ' +
     Number(params.tracks || 1) +
@@ -577,17 +612,17 @@ function buildStudioNotificationHtml_(params) {
     '</td></tr>' +
     '</table>' +
     '</td></tr>' +
-    // Line Items Table (Clean White Contrast Card matching PDF)
+    // Dark Line Items Card matching site palette
     '<tr><td style="padding:0 24px 16px 24px;">' +
-    '<table width="100%" cellspacing="0" cellpadding="0" style="background-color:#ffffff;border-collapse:collapse;">' +
-    '<tr style="background-color:#1a1a22;"><th style="padding:7px 10px;text-align:left;color:#f4f1ee;font-size:10px;letter-spacing:0.8px;">BILLABLE ITEM</th><th style="padding:7px 10px;text-align:right;color:#f4f1ee;font-size:10px;letter-spacing:0.8px;">NET USD</th></tr>' +
+    '<table width="100%" bgcolor="#080608" cellspacing="0" cellpadding="0" style="background-color:#080608;border:1px solid #24191b;border-collapse:collapse;">' +
+    '<tr bgcolor="#12090b" style="background-color:#12090b;"><th style="padding:8px 12px;text-align:left;color:#ff4d4d;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">BILLABLE ITEM</th><th style="padding:8px 12px;text-align:right;color:#a89e9e;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">NET USD</th></tr>' +
     rowsHtml +
     '</table>' +
     '</td></tr>' +
     // Action Buttons
     '<tr><td style="padding:0 24px 18px 24px;">' +
     '<table width="100%" cellspacing="0" cellpadding="0"><tr>' +
-    '<td style="width:49%;"><a href="https://contra.com" style="display:block;padding:11px 12px;background-color:#e61919;color:#ffffff;text-align:center;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:0.9px;border-radius:2px;">CREATE CONTRA INVOICE ($' +
+    '<td style="width:49%;"><a href="https://contra.com" style="display:block;padding:11px 12px;background-color:#c41414;border:1px solid #e61919;color:#ffffff;text-align:center;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:0.9px;border-radius:2px;">CREATE CONTRA INVOICE ($' +
     Number(params.totalUsd || 0) +
     ')</a></td>' +
     '<td style="width:2%;"></td>' +
@@ -595,14 +630,14 @@ function buildStudioNotificationHtml_(params) {
     escapeHtml_(params.clientEmail) +
     '?subject=' +
     replySubject +
-    '" style="display:block;padding:11px 12px;background-color:#1a1a22;border:1px solid #3c3c48;color:#f4f1ee;text-align:center;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:0.9px;border-radius:2px;">REPLY TO ' +
+    '" style="display:block;padding:11px 12px;background-color:#120d0e;border:1px solid #3c262a;color:#f4f1ee;text-align:center;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:0.9px;border-radius:2px;">REPLY TO ' +
     escapeHtml_(params.clientName).toUpperCase() +
     '</a></td>' +
     '</tr></table>' +
     '</td></tr>' +
     // Booth Script Panel
     '<tr><td style="padding:0 24px 22px 24px;">' +
-    '<div style="background-color:#070709;border-left:3px solid #34d399;padding:12px 14px;">' +
+    '<div style="background-color:#050506;border-left:3px solid #34d399;padding:12px 14px;">' +
     '<div style="color:#34d399;font-size:10px;font-weight:700;letter-spacing:1px;margin-bottom:6px;">RECORDING SCRIPT (' +
     Number(params.scriptWordCount || 0) +
     ' WORDS &middot; EST. ' +
