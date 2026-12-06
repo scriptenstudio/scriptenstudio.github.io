@@ -159,7 +159,11 @@ function buildLineItemRowsHtml_(lineItems, darkHeaderText, isDarkTheme) {
           '" style="background-color:' +
           bgDark +
           ';">' +
-          '<td style="padding:10px 12px;border-bottom:1px solid #1f171a;vertical-align:top;">' +
+          '<td bgcolor="' +
+          bgDark +
+          '" style="background-color:' +
+          bgDark +
+          ';padding:10px 12px;border-bottom:1px solid #1f171a;vertical-align:top;">' +
           '<div style="color:#f4f1ee;font-weight:600;font-size:12px;line-height:1.35;">' +
           escapeHtml_(item.label) +
           '</div>' +
@@ -167,7 +171,11 @@ function buildLineItemRowsHtml_(lineItems, darkHeaderText, isDarkTheme) {
           escapeHtml_(item.detail) +
           '</div>' +
           '</td>' +
-          '<td style="padding:10px 12px;border-bottom:1px solid #1f171a;text-align:right;vertical-align:top;">' +
+          '<td bgcolor="' +
+          bgDark +
+          '" style="background-color:' +
+          bgDark +
+          ';padding:10px 12px;border-bottom:1px solid #1f171a;text-align:right;vertical-align:top;">' +
           rightCellDark +
           '</td>' +
           '</tr>'
@@ -530,18 +538,101 @@ function buildClientEmailHtml_(params) {
   );
 }
 
+function buildReplyStudioUrl_(params) {
+  const items = Array.isArray(params.lineItems)
+    ? params.lineItems.slice(0, 6).map(function (it) {
+        return [
+          String(it.label || '').slice(0, 72),
+          String(it.detail || '').slice(0, 96),
+          Number(it.amountUsd || 0),
+          String(it.includedTag || '').slice(0, 20),
+        ];
+      })
+    : [];
+  const compact = {
+    id: String(params.invoiceId || '').slice(0, 36),
+    n: String(params.clientName || 'Client').slice(0, 60),
+    e: String(params.clientEmail || '').slice(0, 100),
+    t: String(params.projectTitle || 'Voiceover Session').slice(0, 80),
+    fmt: String(params.format || '').slice(0, 50),
+    lic: String(params.licensing || '').slice(0, 60),
+    w: Number(params.billedWords || 0),
+    due: String(params.deliveryDate || '').slice(0, 20),
+    ta: String(params.turnaround || '').slice(0, 32),
+    tot: Number(params.totalUsd || 0),
+    items: items,
+  };
+  const b64 = Utilities.base64EncodeWebSafe(
+    Utilities.newBlob(JSON.stringify(compact), 'application/json').getBytes()
+  ).replace(/=+$/, '');
+  return SITE_ORIGIN_URL + '/reply/#' + b64;
+}
+
+function buildReadyReplyMailto_(params) {
+  const safeProj = String(params.projectTitle || 'Voiceover Session').slice(0, 60);
+  const safeId = String(params.invoiceId || '').slice(0, 36);
+  const subject = 'Session Confirmed & Contra Checkout — ' + safeProj + ' (' + safeId + ')';
+  const safeClient = String(params.clientName || 'there').slice(0, 50);
+  const safeFormat = String(params.format || '48kHz / 24-bit WAV + 320kbps MP3').slice(0, 50);
+  const bodyLines = [
+    'Hi ' + safeClient + ',',
+    '',
+    'Thank you for confirming your voiceover brief for "' + safeProj + '" (Ref: ' + safeId + ').',
+    '',
+    'Your recording slot is locked for delivery on ' +
+      String(params.deliveryDate || '').slice(0, 20) +
+      ' (' +
+      String(params.turnaround || '').slice(0, 32) +
+      ').',
+    '',
+    'Studio Net Total: ' + formatUsd_(params.totalUsd) + ' USD',
+    'Contra Checkout Link: [PASTE CONTRA LINK HERE]',
+    '',
+    'Once completed on Contra, production starts immediately in ' + safeFormat + ' (2 free pickup rounds included).',
+    '',
+    'Best regards,',
+    'Vellex — Scripten Studio',
+    STUDIO_NOTIFICATION_EMAIL + ' | ' + SITE_ORIGIN_URL,
+  ];
+  const fullMailto =
+    'mailto:' +
+    String(params.clientEmail || '').trim() +
+    '?subject=' +
+    encodeURIComponent(subject) +
+    '&body=' +
+    encodeURIComponent(bodyLines.join('\n'));
+  if (fullMailto.length <= 1850) {
+    return fullMailto;
+  }
+  const shortBody = [
+    'Hi ' + safeClient + ',',
+    '',
+    'Your slot for "' + safeProj + '" (' + safeId + ') is locked — Total: ' + formatUsd_(params.totalUsd) + ' USD.',
+    'Contra Checkout Link: [PASTE CONTRA LINK HERE]',
+    '',
+    'Vellex — Scripten Studio (' + STUDIO_NOTIFICATION_EMAIL + ')',
+  ].join('\n');
+  return (
+    'mailto:' +
+    String(params.clientEmail || '').trim() +
+    '?subject=' +
+    encodeURIComponent(subject) +
+    '&body=' +
+    encodeURIComponent(shortBody)
+  );
+}
+
 /**
  * Clean executive dark Obsidian notification email for Studio Owner (zero raw JSON / white boxes).
  */
 function buildStudioNotificationHtml_(params) {
   const rowsHtml = buildLineItemRowsHtml_(params.lineItems, null, true);
-  const replySubject = encodeURIComponent(
-    'Your Scripten Studio Checkout & Session — ' + params.projectTitle + ' (' + params.invoiceId + ')'
-  );
+  const replyStudioUrl = buildReplyStudioUrl_(params);
+  const readyMailtoHref = buildReadyReplyMailto_(params);
   const refBadge = isValidHttpUrl_(params.referenceUrl)
     ? '<a href="' +
       escapeHtml_(params.referenceUrl) +
-      '" style="color:#ff6b6b;text-decoration:underline;">' +
+      '" style="color:#ff6b6b;text-decoration:underline;word-break:break-word;overflow-wrap:anywhere;">' +
       escapeHtml_(params.referenceUrl) +
       '</a>'
     : '<span style="color:#8f8889;">None provided</span>';
@@ -551,22 +642,21 @@ function buildStudioNotificationHtml_(params) {
     '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="width:100%;background-color:#050506;padding:24px 12px;">' +
     '<tr><td align="center" bgcolor="#050506" style="background-color:#050506;">' +
     '<table width="640" bgcolor="#0a0708" cellspacing="0" cellpadding="0" style="max-width:640px;width:100%;background-color:#0a0708;border:1px solid #3a1216;border-top:3px solid #e61919;border-collapse:collapse;">' +
-    // Top Brand Header
-    '<tr bgcolor="#060506" style="background-color:#060506;border-bottom:1px solid #2b1316;">' +
-    '<td style="padding:18px 24px;">' +
-    '<table width="100%" cellspacing="0" cellpadding="0"><tr>' +
-    '<td style="vertical-align:middle;">' +
-    '<table cellspacing="0" cellpadding="0"><tr>' +
-    '<td style="padding-right:12px;"><img src="' +
+    // Masthead
+    '<tr><td bgcolor="#060506" style="background-color:#060506;padding:18px 24px;border-bottom:1px solid #2b1316;">' +
+    '<table width="100%" bgcolor="#060506" cellspacing="0" cellpadding="0" style="width:100%;background-color:#060506;border-collapse:collapse;"><tr>' +
+    '<td bgcolor="#060506" style="background-color:#060506;vertical-align:middle;">' +
+    '<table bgcolor="#060506" cellspacing="0" cellpadding="0" style="background-color:#060506;border-collapse:collapse;"><tr>' +
+    '<td bgcolor="#060506" style="background-color:#060506;padding-right:12px;"><img src="' +
     LOGO_HOSTED_URL +
     '" alt="S" width="26" height="40" style="display:block;border:0;" /></td>' +
-    '<td><div style="color:#f4f1ee;font-size:14px;font-weight:700;letter-spacing:0.6px;">NEW VOICE ORDER &middot; ' +
+    '<td bgcolor="#060506" style="background-color:#060506;"><div style="color:#f4f1ee;font-size:14px;font-weight:700;letter-spacing:0.6px;">NEW VOICE ORDER &middot; ' +
     escapeHtml_(params.invoiceId) +
     '</div><div style="color:#a89e9e;font-size:11px;margin-top:2px;">' +
     escapeHtml_(params.projectTitle) +
     '</div></td>' +
     '</tr></table></td>' +
-    '<td style="text-align:right;vertical-align:middle;">' +
+    '<td bgcolor="#060506" style="background-color:#060506;text-align:right;vertical-align:middle;">' +
     '<div style="color:#34d399;font-size:22px;font-weight:700;">' +
     formatUsd_(params.totalUsd) +
     ' USD</div>' +
@@ -579,65 +669,69 @@ function buildStudioNotificationHtml_(params) {
     '</tr></table>' +
     '</td></tr>' +
     // Copy-Ready Contra Quick Facts Card
-    '<tr><td style="padding:20px 24px 14px 24px;">' +
+    '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:20px 24px 14px 24px;">' +
     '<div style="color:#ff4d4d;font-size:10px;font-weight:700;letter-spacing:1.2px;margin-bottom:8px;">CONTRA &amp; CLIENT BRIEF SUMMARY</div>' +
-    '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="background-color:#050506;border:1px solid #26191b;border-collapse:collapse;font-size:12.5px;">' +
-    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;width:32%;">Client</td><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#ffffff;font-weight:600;">' +
+    '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="width:100%;background-color:#050506;border:1px solid #26191b;border-collapse:collapse;font-size:12.5px;">' +
+    '<tr><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;width:32%;">Client</td><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#ffffff;font-weight:600;word-break:break-word;overflow-wrap:anywhere;">' +
     escapeHtml_(params.clientName) +
     (params.company ? ' (' + escapeHtml_(params.company) + ')' : ' (Independent)') +
     '</td></tr>' +
-    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Email</td><td style="padding:8px 12px;border-bottom:1px solid #1e1618;"><a href="mailto:' +
+    '<tr><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Email</td><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;word-break:break-word;overflow-wrap:anywhere;"><a href="mailto:' +
     escapeHtml_(params.clientEmail) +
     '" style="color:#34d399;text-decoration:none;font-weight:600;">' +
     escapeHtml_(params.clientEmail) +
     '</a></td></tr>' +
-    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Category &amp; Tier</td><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#f4f1ee;">' +
+    '<tr><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Category &amp; Tier</td><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#f4f1ee;">' +
     escapeHtml_(params.category) +
     (params.audienceSize && params.audienceSize !== 'Standard' ? ' — ' + escapeHtml_(params.audienceSize) : '') +
     '</td></tr>' +
-    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Vocal &amp; Format</td><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#f4f1ee;">' +
+    '<tr><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Vocal &amp; Format</td><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#f4f1ee;">' +
     escapeHtml_(params.tone) +
     ' &middot; ' +
     escapeHtml_(params.format) +
     '</td></tr>' +
-    '<tr><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Volume &amp; Rights</td><td style="padding:8px 12px;border-bottom:1px solid #1e1618;color:#f4f1ee;">' +
+    '<tr><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Volume &amp; Rights</td><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#f4f1ee;">' +
     Number(params.billedWords || 0) +
     ' words &middot; ' +
     Number(params.tracks || 1) +
     ' cut(s) &middot; ' +
     escapeHtml_(params.licensing) +
     '</td></tr>' +
-    '<tr><td style="padding:8px 12px;color:#a89e9e;">Reference Link</td><td style="padding:8px 12px;">' +
+    '<tr><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;color:#a89e9e;">Reference Link</td><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;word-break:break-word;overflow-wrap:anywhere;">' +
     refBadge +
     '</td></tr>' +
     '</table>' +
     '</td></tr>' +
     // Dark Line Items Card matching site palette
-    '<tr><td style="padding:0 24px 16px 24px;">' +
-    '<table width="100%" bgcolor="#080608" cellspacing="0" cellpadding="0" style="background-color:#080608;border:1px solid #24191b;border-collapse:collapse;">' +
-    '<tr bgcolor="#12090b" style="background-color:#12090b;"><th style="padding:8px 12px;text-align:left;color:#ff4d4d;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">BILLABLE ITEM</th><th style="padding:8px 12px;text-align:right;color:#a89e9e;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">NET USD</th></tr>' +
+    '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 16px 24px;">' +
+    '<table width="100%" bgcolor="#080608" cellspacing="0" cellpadding="0" style="width:100%;background-color:#080608;border:1px solid #24191b;border-collapse:collapse;">' +
+    '<tr><th bgcolor="#12090b" style="background-color:#12090b;padding:8px 12px;text-align:left;color:#ff4d4d;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">BILLABLE ITEM</th><th bgcolor="#12090b" style="background-color:#12090b;padding:8px 12px;text-align:right;color:#a89e9e;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">NET USD</th></tr>' +
     rowsHtml +
     '</table>' +
     '</td></tr>' +
-    // Action Buttons
-    '<tr><td style="padding:0 24px 18px 24px;">' +
-    '<table width="100%" cellspacing="0" cellpadding="0"><tr>' +
-    '<td style="width:49%;"><a href="https://contra.com" style="display:block;padding:11px 12px;background-color:#c41414;border:1px solid #e61919;color:#ffffff;text-align:center;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:0.9px;border-radius:2px;">CREATE CONTRA INVOICE ($' +
-    Number(params.totalUsd || 0) +
+    // Bulletproof Table-Cell Action Buttons
+    '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 18px 24px;">' +
+    '<table width="100%" bgcolor="#0a0708" cellspacing="0" cellpadding="0" style="width:100%;background-color:#0a0708;border-collapse:collapse;"><tr>' +
+    '<td width="49%" bgcolor="#c41414" style="width:49%;background-color:#c41414;border:1px solid #e61919;border-radius:2px;text-align:center;"><a href="https://contra.com" style="display:block;padding:11px 10px;color:#ffffff;text-align:center;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.8px;">1. CREATE CONTRA INVOICE (' +
+    formatUsd_(params.totalUsd) +
     ')</a></td>' +
-    '<td style="width:2%;"></td>' +
-    '<td style="width:49%;"><a href="mailto:' +
-    escapeHtml_(params.clientEmail) +
-    '?subject=' +
-    replySubject +
-    '" style="display:block;padding:11px 12px;background-color:#120d0e;border:1px solid #3c262a;color:#f4f1ee;text-align:center;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:0.9px;border-radius:2px;">REPLY TO ' +
+    '<td width="2%" bgcolor="#0a0708" style="width:2%;background-color:#0a0708;"></td>' +
+    '<td width="49%" bgcolor="#0d231b" style="width:49%;background-color:#0d231b;border:1px solid #34d399;border-radius:2px;text-align:center;"><a href="' +
+    escapeHtml_(replyStudioUrl) +
+    '" style="display:block;padding:11px 10px;color:#34d399;text-align:center;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.8px;">2. WEBSITE REPLY CARD (COPY)</a></td>' +
+    '</tr></table>' +
+    '<table width="100%" bgcolor="#0a0708" cellspacing="0" cellpadding="0" style="width:100%;background-color:#0a0708;margin-top:8px;border-collapse:collapse;"><tr>' +
+    '<td bgcolor="#120d0e" style="background-color:#120d0e;border:1px solid #3c262a;border-radius:2px;text-align:center;"><a href="' +
+    escapeHtml_(readyMailtoHref) +
+    '" style="display:block;padding:10px 12px;color:#f4f1ee;text-align:center;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.9px;">OR: AUTO-FILL PLAIN REPLY TO ' +
     escapeHtml_(params.clientName).toUpperCase() +
     '</a></td>' +
     '</tr></table>' +
     '</td></tr>' +
-    // Booth Script Panel
-    '<tr><td style="padding:0 24px 22px 24px;">' +
-    '<div style="background-color:#050506;border-left:3px solid #34d399;padding:12px 14px;">' +
+    // Booth Script Panel (table-based for Outlook Word parity)
+    '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 22px 24px;">' +
+    '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="width:100%;background-color:#050506;border-left:3px solid #34d399;border-collapse:collapse;"><tr>' +
+    '<td bgcolor="#050506" style="background-color:#050506;padding:12px 14px;word-break:break-word;overflow-wrap:anywhere;">' +
     '<div style="color:#34d399;font-size:10px;font-weight:700;letter-spacing:1px;margin-bottom:6px;">RECORDING SCRIPT (' +
     Number(params.scriptWordCount || 0) +
     ' WORDS &middot; EST. ' +
@@ -648,10 +742,10 @@ function buildStudioNotificationHtml_(params) {
         escapeHtml_(params.pronunciationNotes) +
         '</div>'
       : '') +
-    '<div style="color:#e6e2e0;font-size:12.5px;line-height:1.6;white-space:pre-wrap;">' +
+    '<div style="color:#e6e2e0;font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;">' +
     escapeHtml_(String(params.scriptText || 'No script provided — check notes or follow up via email.').slice(0, 32000)) +
     '</div>' +
-    '</div>' +
+    '</td></tr></table>' +
     '</td></tr>' +
     '</table>' +
     '</td></tr></table></body></html>'
@@ -753,14 +847,14 @@ function doPost(e) {
         category: String(project.category || '').trim(),
         audienceSize: String(project.audienceSize || 'Standard').trim(),
         tone: String(project.tone || 'Neutral English').trim(),
-        format: String(project.format || '48kHz / 24-Bit WAV + MP3').trim(),
-        licensing: String(project.licensing || 'Standard Included').trim(),
+        format: String(project.format || '48kHz / 24-Bit WAV + MP3').trim().slice(0, 70),
+        licensing: String(project.licensing || 'Standard Included').trim().slice(0, 90),
         billedWords: Number(project.billedWords || 0),
         scriptWordCount: Number(project.scriptWordCount || project.billedWords || 0),
-        estDurationLabel: String(project.estDurationLabel || '00:00').trim(),
+        estDurationLabel: String(project.estDurationLabel || '00:00').trim().slice(0, 20),
         tracks: Number(project.tracks || 1),
-        deliveryDate: String(project.deliveryDate || '').trim(),
-        turnaround: String(project.turnaround || '').trim(),
+        deliveryDate: String(project.deliveryDate || '').trim().slice(0, 24),
+        turnaround: String(project.turnaround || '').trim().slice(0, 40),
         pronunciationNotes: String(project.pronunciationNotes || '').trim(),
         referenceUrl: String(project.referenceUrl || '').trim(),
         scriptText: String(project.scriptText || '').trim(),

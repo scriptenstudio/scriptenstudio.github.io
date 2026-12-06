@@ -20,6 +20,13 @@
   Cache-Control: public, max-age=2592000
   Accept-Ranges: bytes
 
+/terms/*
+  Cache-Control: public, max-age=3600
+
+/reply/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
 /llms.txt
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=3600

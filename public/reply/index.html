@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Studio Reply Builder — Vellex | Scripten Studio</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" href="/brand/favicon.ico" sizes="any" />
+    <link rel="stylesheet" href="/fonts/fonts.css" />
+    <style>
+      :root {
+        --void: #050506;
+        --surface: #0b0809;
+        --border: rgba(255, 255, 255, 0.11);
+        --border-red: rgba(230, 25, 25, 0.48);
+        --crimson: #e61919;
+        --crimson-dark: #c41414;
+        --crimson-soft: #ff5454;
+        --matrix: #34d399;
+        --amber: #f59e0b;
+        --text: #f4f1ee;
+        --muted: #a89e9e;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at 18% 0%, #1d0609 0%, #050506 48%);
+        color: var(--text);
+        font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+        line-height: 1.5;
+      }
+      .shell {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 20px 16px 56px;
+      }
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 16px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .brand img {
+        width: 24px;
+        height: 36px;
+        display: block;
+        flex-shrink: 0;
+      }
+      .eyebrow {
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--crimson-soft);
+        margin: 0;
+      }
+      .title {
+        font-family: "Cormorant Garamond", Georgia, serif;
+        font-size: clamp(1.35rem, 2.4vw, 1.85rem);
+        font-weight: 600;
+        margin: 2px 0 0;
+        color: #fff;
+      }
+      .meta-pill {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border: 1px solid var(--border-red);
+        background: rgba(20, 6, 8, 0.85);
+        font-size: 11.5px;
+        color: #e6dedd;
+        max-width: 100%;
+      }
+      .meta-pill strong { color: var(--matrix); }
+      .warn-banner {
+        display: none;
+        margin-bottom: 16px;
+        padding: 11px 14px;
+        border: 1px solid rgba(245, 158, 11, 0.55);
+        background: rgba(69, 26, 3, 0.55);
+        color: #fde68a;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .warn-banner.visible { display: block; }
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(300px, 410px) minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+      @media (max-width: 900px) {
+        .grid { grid-template-columns: minmax(0, 1fr); }
+      }
+      .panel {
+        min-width: 0;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-top: 2px solid var(--crimson);
+        padding: 18px;
+      }
+      .panel-title {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--crimson-soft);
+        margin: 0 0 14px;
+      }
+      .field { margin-bottom: 14px; }
+      .field-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+      label {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: #ded6d4;
+      }
+      .mini-link {
+        font-size: 11px;
+        color: var(--crimson-soft);
+        text-decoration: none;
+        font-weight: 600;
+        flex-shrink: 0;
+      }
+      .mini-link:hover { text-decoration: underline; }
+      input[type="url"],
+      input[type="text"],
+      input[type="email"],
+      input[type="number"],
+      textarea {
+        width: 100%;
+        min-width: 0;
+        background: #050506;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #ffffff;
+        padding: 10px 12px;
+        font-size: 13px;
+        font-family: inherit;
+        outline: none;
+        transition: border-color 140ms ease;
+      }
+      input:focus, textarea:focus { border-color: var(--crimson); }
+      textarea {
+        resize: vertical;
+        min-height: 68px;
+      }
+      .hint {
+        margin: 5px 0 0;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .hint.error { color: #ff6b6b; }
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        margin-top: 16px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 8px;
+        min-height: 46px;
+        width: 100%;
+        padding: 10px 14px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid var(--border);
+        background: #0d090a;
+        color: var(--text);
+        transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
+      }
+      .btn:hover { border-color: var(--crimson); color: #fff; }
+      .btn:active { transform: translateY(1px); }
+      .btn-primary {
+        background: var(--crimson-dark);
+        border-color: var(--crimson);
+        color: #ffffff;
+      }
+      .btn-primary:hover { background: var(--crimson); }
+      .btn-primary.copied {
+        background: #065f46;
+        border-color: var(--matrix);
+        color: #ecfdf5;
+      }
+      .btn-emerald {
+        border-color: rgba(52, 211, 153, 0.55);
+        background: #071b14;
+        color: #6ee7b7;
+      }
+      .btn-emerald:hover {
+        border-color: var(--matrix);
+        background: #0a291f;
+        color: #ecfdf5;
+      }
+      .status-box {
+        margin-top: 12px;
+        padding: 10px 12px;
+        background: #050506;
+        border: 1px solid rgba(52, 211, 153, 0.35);
+        font-size: 11.5px;
+        color: #d1fae5;
+        display: none;
+      }
+      .status-box.error {
+        border-color: rgba(230, 25, 25, 0.65);
+        background: rgba(50, 8, 12, 0.65);
+        color: #fecaca;
+      }
+      .status-box.visible { display: block; }
+      .manual-details {
+        margin-top: 14px;
+        border-top: 1px solid var(--border);
+        padding-top: 12px;
+      }
+      .manual-details summary {
+        cursor: pointer;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--muted);
+        user-select: none;
+      }
+      .manual-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 8px;
+        margin-top: 10px;
+      }
+      @media (max-width: 520px) {
+        .manual-grid { grid-template-columns: minmax(0, 1fr); }
+      }
+      .preview-wrap {
+        min-width: 0;
+        background: #050506;
+        border: 1px solid var(--border);
+        overflow: hidden;
+      }
+      .preview-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 11px 16px;
+        background: #090607;
+        border-bottom: 1px solid var(--border);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .preview-head code {
+        color: var(--matrix);
+        font-size: 11px;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+      }
+      #card-preview-root {
+        padding: 0;
+        background: #050506;
+        overflow-x: auto;
+      }
+      .mode-tabs {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+      .tab-btn {
+        padding: 8px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        background: #060506;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .tab-btn.active {
+        background: #1c070a;
+        border-color: var(--crimson);
+        color: #ffffff;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <img src="/brand/scripten-s-mark-sm.png" alt="Scripten Studio" />
+          <div>
+            <p class="eyebrow">Internal Studio Desk · scripten@outlook.be</p>
+            <h1 class="title">Website-Style Client Reply Card</h1>
+          </div>
+        </div>
+        <div class="meta-pill" id="order-meta-pill">
+          <span>Order:</span>
+          <strong id="pill-ref">INV-READY</strong>
+          <span>·</span>
+          <span id="pill-total">$0.00 USD</span>
+        </div>
+      </header>
+
+      <div class="warn-banner" id="hash-warning" role="alert"></div>
+
+      <div class="grid">
+        <section class="panel" aria-label="Reply Card Controls">
+          <p class="panel-title">1-Click Send Setup (Zero Typing)</p>
+
+          <div class="mode-tabs" role="tablist" aria-label="Reply Mode">
+            <button type="button" class="tab-btn active" id="mode-checkout" role="tab" aria-selected="true">
+              Slot Locked + Contra
+            </button>
+            <button type="button" class="tab-btn" id="mode-followup" role="tab" aria-selected="false">
+              Brief Follow-Up
+            </button>
+          </div>
+
+          <div class="field">
+            <div class="field-row">
+              <label for="contra-url-input">Contra Checkout Link (paste here)</label>
+              <a class="mini-link" href="https://contra.com" target="_blank" rel="noopener noreferrer">Open Contra ↗</a>
+            </div>
+            <input
+              id="contra-url-input"
+              type="url"
+              placeholder="https://contra.com/p/..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <p class="hint" id="contra-hint">
+              Paste a valid https://contra.com/... URL to link the red button inside the card. Leave blank to link contra.com/scripten.
+            </p>
+          </div>
+
+          <div class="field">
+            <label for="studio-note-input">Optional Personal Note (leave blank if none)</label>
+            <textarea
+              id="studio-note-input"
+              placeholder="Example: Pronunciation notes confirmed — ready as soon as escrow clears."
+              maxlength="400"
+            ></textarea>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="btn btn-primary" id="copy-and-compose-btn">
+              1. Copy Card &amp; Open Email Draft (Zero Subject Leak)
+            </button>
+            <button type="button" class="btn btn-emerald" id="copy-rich-btn">
+              2. Copy Website Card Only (For Ctrl+V)
+            </button>
+            <button type="button" class="btn" id="copy-subject-btn">
+              Copy Email Subject Line
+            </button>
+            <a class="btn" id="mailto-fallback-btn" href="#">
+              Open Pre-Filled Text Draft (Plain / Mobile)
+            </a>
+          </div>
+
+          <div class="status-box" id="copy-status" role="status" aria-live="polite"></div>
+
+          <details class="manual-details" id="override-details">
+            <summary>Edit Order / Scope Details (Optional)</summary>
+            <div class="manual-grid">
+              <div>
+                <label for="ov-id">Invoice Ref</label>
+                <input id="ov-id" type="text" maxlength="40" />
+              </div>
+              <div>
+                <label for="ov-total">Net Total (USD)</label>
+                <input id="ov-total" type="number" min="0" max="100000" step="0.01" />
+              </div>
+            </div>
+            <div class="manual-grid">
+              <div>
+                <label for="ov-name">Client Name</label>
+                <input id="ov-name" type="text" maxlength="80" />
+              </div>
+              <div>
+                <label for="ov-email">Client Email</label>
+                <input id="ov-email" type="email" maxlength="120" />
+              </div>
+            </div>
+            <div class="manual-grid">
+              <div>
+                <label for="ov-project">Project Title</label>
+                <input id="ov-project" type="text" maxlength="100" />
+              </div>
+              <div>
+                <label for="ov-due">Delivery Date</label>
+                <input id="ov-due" type="text" maxlength="24" />
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <section class="preview-wrap" aria-label="Live Email Preview">
+          <div class="preview-head">
+            <span>To: <code id="preview-to">client@example.com</code></span>
+            <span>Subject: <code id="preview-subject">Session Confirmed</code></span>
+          </div>
+          <div id="card-preview-root"></div>
+        </section>
+      </div>
+    </main>
+
+    <script src="/reply/app.js" defer></script>
+  </body>
+</html>
