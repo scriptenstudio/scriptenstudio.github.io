@@ -3,6 +3,7 @@
  * Security & Deploy Setup in Google Apps Script:
  * 1) Project Settings -> Script Properties -> Add:
  *    - GAS_SHARED_SECRET = <strong random secret matching Cloudflare Pages env GAS_SHARED_SECRET>
+ *    - MAKE_WEBHOOK_URL  = <optional Make.com Custom Webhook URL to auto-send client confirmation + PDF directly from scripten@outlook.be>
  * 2) Deploy -> Manage deployments -> Edit active Web App -> Version: "New version" -> Deploy
  *    (Execute as "Me" | Who has access: "Anyone" — keeps your exact /exec URL intact!)
  * 3) Note: On first save/deploy after switching from MailApp to GmailApp, authorize Gmail send scope once.
@@ -458,26 +459,26 @@ function buildClientEmailHtml_(params) {
     '</td>' +
     '</tr>' +
     // Editorial Welcome Hero matching Website Section Header
-    '<tr><td style="padding:26px 24px 18px 24px;">' +
-    '<div style="color:#ff4d4d;font-size:10.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;">Session Confirmation</div>' +
-    '<h1 style="margin:6px 0 8px 0;font-size:22px;line-height:1.22;color:#f4f1ee;font-weight:700;">Session locked for <span style="color:#ff4d4d;">' +
+    '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:26px 24px 18px 24px;">' +
+    '<div style="color:#ff4d4d;font-size:10.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;">Order Received</div>' +
+    '<h1 style="margin:6px 0 8px 0;font-size:22px;line-height:1.22;color:#f4f1ee;font-weight:700;">Brief received for <span style="color:#ff4d4d;">' +
     escapeHtml_(params.projectTitle) +
     '</span>.</h1>' +
     '<p style="margin:0;font-size:13.5px;line-height:1.6;color:#b8aeac;">Hi ' +
     escapeHtml_(params.clientName) +
-    ', thank you for commissioning Vellex / Scripten Studio. Your brief is archived cleanly and your Studio Invoice PDF is attached to this email.</p>' +
+    ', thank you for booking Vellex &middot; Scripten Studio. We have received your order &amp; script details and will email your secure Contra checkout link shortly.</p>' +
     '</td></tr>' +
     // Dark Session Summary Total Card
-    '<tr><td style="padding:0 24px 16px 24px;">' +
+    '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 16px 24px;">' +
     '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="background-color:#050506;border:1px solid #3a1216;border-collapse:collapse;">' +
     '<tr>' +
-    '<td style="padding:15px 18px;vertical-align:middle;">' +
+    '<td bgcolor="#050506" style="background-color:#050506;padding:15px 18px;vertical-align:middle;">' +
     '<div style="color:#a89e9e;font-size:10px;font-weight:700;letter-spacing:1.2px;">STUDIO NET TOTAL</div>' +
     '<div style="color:#34d399;font-size:26px;font-weight:700;margin-top:2px;">' +
     formatUsd_(params.totalUsd) +
     ' <span style="font-size:13px;font-weight:600;color:#6ee7b7;">USD</span></div>' +
     '</td>' +
-    '<td style="padding:15px 18px;text-align:right;vertical-align:middle;">' +
+    '<td bgcolor="#050506" style="background-color:#050506;padding:15px 18px;text-align:right;vertical-align:middle;">' +
     '<div style="color:#a89e9e;font-size:10px;font-weight:700;letter-spacing:1px;">TARGET DELIVERY</div>' +
     '<div style="color:#f4f1ee;font-size:14.5px;font-weight:600;margin-top:3px;">' +
     escapeHtml_(params.deliveryDate) +
@@ -490,29 +491,31 @@ function buildClientEmailHtml_(params) {
     '</table>' +
     '</td></tr>' +
     // Dark Session Summary Deliverables (Site Sidebar Vibe)
-    '<tr><td style="padding:0 24px 18px 24px;">' +
+    '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 18px 24px;">' +
     '<table width="100%" bgcolor="#080608" cellspacing="0" cellpadding="0" style="background-color:#080608;border:1px solid #24191b;border-collapse:collapse;">' +
-    '<tr bgcolor="#12090b" style="background-color:#12090b;"><th style="padding:8px 12px;text-align:left;color:#ff4d4d;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">SESSION SUMMARY</th><th style="padding:8px 12px;text-align:right;color:#a89e9e;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">RATE</th></tr>' +
+    '<tr><th bgcolor="#12090b" style="background-color:#12090b;padding:8px 12px;text-align:left;color:#ff4d4d;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">SESSION SUMMARY</th><th bgcolor="#12090b" style="background-color:#12090b;padding:8px 12px;text-align:right;color:#a89e9e;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">RATE</th></tr>' +
     rowsHtml +
     '</table>' +
     '</td></tr>' +
     // Website Confirmation Modal 01 / 02 / 03 Dark Cards
-    '<tr><td style="padding:0 24px 20px 24px;">' +
+    '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 20px 24px;">' +
     '<div style="color:#a89e9e;font-size:10px;font-weight:700;letter-spacing:1.2px;margin-bottom:8px;">NEXT STEPS</div>' +
-    '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate;border-spacing:0 8px;">' +
+    '<table width="100%" bgcolor="#0a0708" cellspacing="0" cellpadding="0" style="width:100%;background-color:#0a0708;border-collapse:collapse;">' +
     '<tr><td bgcolor="#0d0b0d" style="background-color:#0d0b0d;border:1px solid #242126;padding:11px 14px;">' +
     '<div style="color:#34d399;font-size:11.5px;font-weight:700;">01 &nbsp;&middot;&nbsp; Script &amp; Timing Check</div>' +
-    '<div style="color:#b8aeac;font-size:12px;line-height:1.45;margin-top:3px;">We verify pronunciation cues and confirm booth scheduling for ' +
+    '<div style="color:#b8aeac;font-size:12px;line-height:1.45;margin-top:3px;">We verify your script cues &amp; availability for ' +
     escapeHtml_(params.deliveryDate) +
     '.</div>' +
     '</td></tr>' +
+    '<tr><td height="8" bgcolor="#0a0708" style="background-color:#0a0708;height:8px;line-height:8px;font-size:1px;">&nbsp;</td></tr>' +
     '<tr><td bgcolor="#160608" style="background-color:#160608;border:1px solid #5c181d;padding:11px 14px;">' +
     '<div style="color:#ff5454;font-size:11.5px;font-weight:700;">02 &nbsp;&middot;&nbsp; Contra Checkout Link</div>' +
-    '<div style="color:#dfd7d5;font-size:12px;line-height:1.45;margin-top:3px;">Once verified, we email your secure Contra link (Card, SEPA, or ACH). Contra issues your official Paid receipt automatically on payment.</div>' +
+    '<div style="color:#dfd7d5;font-size:12px;line-height:1.45;margin-top:3px;">We will email your secure Contra payment link ASAP from <strong style="color:#ffffff;">scripten@outlook.be</strong> (Card, SEPA, or ACH). Contra issues your official Paid receipt automatically.</div>' +
     '</td></tr>' +
+    '<tr><td height="8" bgcolor="#0a0708" style="background-color:#0a0708;height:8px;line-height:8px;font-size:1px;">&nbsp;</td></tr>' +
     '<tr><td bgcolor="#0d0b0d" style="background-color:#0d0b0d;border:1px solid #242126;padding:11px 14px;">' +
-    '<div style="color:#f4f1ee;font-size:11.5px;font-weight:700;">03 &nbsp;&middot;&nbsp; Pure Mastered Voice Delivery</div>' +
-    '<div style="color:#b8aeac;font-size:12px;line-height:1.45;margin-top:3px;">Isolated 48kHz / 24-bit WAV + 320kbps MP3 delivered cleanly (2 free pickup rounds included).</div>' +
+    '<div style="color:#f4f1ee;font-size:11.5px;font-weight:700;">03 &nbsp;&middot;&nbsp; Pure Studio Delivery</div>' +
+    '<div style="color:#b8aeac;font-size:12px;line-height:1.45;margin-top:3px;">48kHz / 24-bit WAV + 320kbps MP3 delivered cleanly (2 free pickup rounds included).</div>' +
     '</td></tr>' +
     '</table>' +
     '</td></tr>' +
@@ -922,33 +925,78 @@ function doPost(e) {
         }
       }
 
+      const clientSubject =
+        'Order Received: ' + cleanProjectTitle + ' (' + invoiceIdClean + ') — Vellex · Scripten Studio';
+      const clientPlain = [
+        'Hi ' + cleanClientName + ',',
+        '',
+        'Thank you for confirming your voiceover brief with Vellex · Scripten Studio (' + invoiceIdClean + ').',
+        'Project: ' + cleanProjectTitle,
+        'Studio Net Total: ' + formatUsd_(totalUsd) + ' USD',
+        'Target Delivery: ' + orderView.deliveryDate + ' (' + orderView.turnaround + ')',
+        '',
+        'We have received your booking & script details and are reviewing booth availability now — we will email your secure Contra checkout link shortly from ' +
+          STUDIO_NOTIFICATION_EMAIL +
+          '.',
+        '',
+        'Vellex · Scripten Studio',
+        STUDIO_NOTIFICATION_EMAIL + ' | ' + SITE_ORIGIN_URL,
+      ].join('\n');
+      const clientHtml = buildClientEmailHtml_(orderView);
+
+      let outlookWebhookDispatched = false;
+      const makeWebhookUrl = String(props.getProperty('MAKE_WEBHOOK_URL') || '').trim();
+      if (/^https:\/\/[a-z0-9.-]+\//i.test(makeWebhookUrl)) {
+        try {
+          const pdfBlob = attachments.length > 0 ? attachments[0] : null;
+          const makePayload = {
+            to: clientEmail,
+            clientName: cleanClientName,
+            invoiceId: invoiceIdClean,
+            projectTitle: cleanProjectTitle,
+            totalUsd: totalUsd,
+            deliveryDate: orderView.deliveryDate,
+            turnaround: orderView.turnaround,
+            subject: clientSubject,
+            htmlBody: clientHtml,
+            textBody: clientPlain,
+            pdfFileName: pdfBlob
+              ? pdfBlob.getName()
+              : 'Scripten-Studio-Invoice-' + invoiceIdClean.replace(/[^A-Za-z0-9_-]/g, '') + '.pdf',
+            pdfBase64: pdfBlob ? Utilities.base64Encode(pdfBlob.getBytes()) : '',
+          };
+          const makeRes = UrlFetchApp.fetch(makeWebhookUrl, {
+            method: 'post',
+            contentType: 'application/json',
+            payload: JSON.stringify(makePayload),
+            muteHttpExceptions: true,
+          });
+          const makeCode = makeRes.getResponseCode();
+          if (makeCode >= 200 && makeCode < 300) {
+            outlookWebhookDispatched = true;
+            try {
+              sheet.getRange(targetRowIdx, 16).setValue('CONFIRMED ORDER · OUTLOOK AUTO-RECEIPT SENT');
+            } catch (ignoreSheetStatusErr) {
+              // Ignore secondary status update errors
+            }
+          }
+        } catch (ignoreMakeErr) {
+          // Never allow Outlook bridge errors to fail confirmed booking
+        }
+      }
+
       if (
+        !outlookWebhookDispatched &&
         SEND_CLIENT_RECEIPT_EMAIL &&
         MailApp.getRemainingDailyQuota() > 20 &&
         canSendClientReceiptToday_()
       ) {
         try {
-          const clientSubject =
-            'Session Confirmed: ' + cleanProjectTitle + ' (' + invoiceIdClean + ') — Vellex · Scripten Studio';
-          const clientPlain = [
-            'Hi ' + cleanClientName + ',',
-            '',
-            'Thank you for confirming your voiceover brief with Vellex / Scripten Studio (' + invoiceIdClean + ').',
-            'Project: ' + cleanProjectTitle,
-            'Studio Net Total: ' + formatUsd_(totalUsd) + ' USD',
-            'Target Delivery: ' + orderView.deliveryDate + ' (' + orderView.turnaround + ')',
-            '',
-            'Your authoritative Studio Invoice PDF is attached. Once we confirm studio availability, we will send your secure Contra checkout link directly to this email.',
-            '',
-            'Vellex · Scripten Studio',
-            SITE_ORIGIN_URL,
-          ].join('\n');
-
           sendBrandedEmail_(
             clientEmail,
             clientSubject,
             clientPlain,
-            buildClientEmailHtml_(orderView),
+            clientHtml,
             {
               replyTo: STUDIO_NOTIFICATION_EMAIL,
               name: 'Vellex · Scripten Studio',
