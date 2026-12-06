@@ -7,8 +7,8 @@
  *    (Execute as "Me" | Who has access: "Anyone" — keeps your exact /exec URL intact!)
  * 3) Note: On first save/deploy after switching from MailApp to GmailApp, authorize Gmail send scope once.
  */
-const STUDIO_NOTIFICATION_EMAIL = 'scriptenagency@gmail.com';
-const SEND_CLIENT_RECEIPT_EMAIL = true;
+const STUDIO_NOTIFICATION_EMAIL = 'scripten@outlook.be';
+const SEND_CLIENT_RECEIPT_EMAIL = false;
 const ORDERS_SHEET_NAME = 'Orders';
 const MAX_DAILY_CLIENT_RECEIPTS = 42; // Protects 100/day consumer GmailApp quota
 const SITE_ORIGIN_URL = 'https://scripten.pages.dev';
@@ -260,7 +260,7 @@ function buildServerStatementPdf_(params) {
     '<td style="vertical-align:middle;">' +
     '<div style="color:#f7f6f5;font-size:15px;font-weight:700;letter-spacing:0.6px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
     '<div style="color:#ff5454;font-size:8.5px;font-weight:700;letter-spacing:1px;margin-top:3px;">NEUTRAL ENGLISH VOICE OVER &middot; ISOLATED STUDIO AUDIO</div>' +
-    '<div style="color:#b8b4b8;font-size:8.8px;margin-top:4px;">scriptenagency@gmail.com &nbsp;&middot;&nbsp; contra.com/scripten</div>' +
+    '<div style="color:#b8b4b8;font-size:8.8px;margin-top:4px;">scripten@outlook.be &nbsp;&middot;&nbsp; contra.com/scripten</div>' +
     '</td>' +
     '</tr></table>' +
     '</td>' +

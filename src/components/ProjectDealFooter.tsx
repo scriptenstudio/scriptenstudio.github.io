@@ -35,7 +35,7 @@ export function ProjectDealFooter() {
   }, []);
 
   const handleCopyEmail = async () => {
-    const email = 'scriptenagency@gmail.com';
+    const email = 'scripten@outlook.be';
     let ok = false;
     try {
       if (navigator.clipboard?.writeText) {
@@ -115,15 +115,15 @@ export function ProjectDealFooter() {
         <div className="mt-10 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
           <div className="flex w-full items-stretch sm:w-auto">
             <a
-              href="mailto:scriptenagency@gmail.com?subject=Voiceover%20Booking%20Inquiry%20%E2%80%94%20Vellex%20%2F%20Scripten%20Studio"
+              href="mailto:scripten@outlook.be?subject=Voiceover%20Booking%20Inquiry%20%E2%80%94%20Vellex%20%2F%20Scripten%20Studio"
               className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 border border-white/20 bg-[#080405] px-4 py-2.5 text-xs font-medium tracking-wide text-[#F4F1EE] transition-colors hover:border-[#E61919] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
             >
-              <span className="break-all">scriptenagency@gmail.com</span>
+              <span className="break-all">scripten@outlook.be</span>
             </a>
             <button
               type="button"
               onClick={handleCopyEmail}
-              aria-label="Copy booking email scriptenagency@gmail.com"
+              aria-label="Copy booking email scripten@outlook.be"
               className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 border border-l-0 border-white/20 bg-[#080405] px-3.5 text-xs text-[#A89E9E] transition-colors hover:border-[#E61919] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
             >
               {copyState === 'copied' ? (
@@ -154,13 +154,13 @@ export function ProjectDealFooter() {
           </a>
 
           <a
-            href="https://www.instagram.com/scripten.agency/"
+            href="https://www.instagram.com/scripten.wav/"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-[46px] w-full items-center justify-center gap-2.5 border border-white/20 bg-[#080405] px-5 py-2.5 text-xs font-medium tracking-wide text-[#F4F1EE] transition-colors hover:border-[#E61919] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:w-auto"
           >
             <InstagramGlyph />
-            <span>scripten.agency</span>
+            <span>scripten.wav</span>
             <ExternalLink className="h-3.5 w-3.5 text-[#A89E9E]" />
           </a>
         </div>

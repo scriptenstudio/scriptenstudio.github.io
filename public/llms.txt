@@ -34,5 +34,5 @@
 - Settlement via Contra escrow checkout link (or direct booking inquiry): https://contra.com/scripten
 - Privacy Policy: https://scripten.agency/privacy/
 - Terms of Service: https://scripten.agency/terms/
-- Direct Booking Email: scriptenagency@gmail.com
+- Direct Booking Email: scripten@outlook.be
 - Detailed Reference: https://scripten.agency/llms-full.txt

@@ -375,7 +375,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     font: fontSemi,
     color: colCrimsonBright,
   });
-  drawTextSafe(page, 'scriptenagency@gmail.com   ·   contra.com/scripten', {
+  drawTextSafe(page, 'scripten@outlook.be   ·   contra.com/scripten', {
     x: MARGIN_X + 46,
     y: height - 62,
     size: 7.5,
@@ -597,7 +597,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   // 4. FINANCIAL TOTALS + CONTRA WORKFLOW
   const contraSteps = [
     `1. Studio Confirmation: Brief (${payload.invoiceId}) & script timing confirmed for ${dueDisplay}.`,
-    `2. Contra Payment Link: A secure checkout link is emailed to ${safeEmail} (Card, SEPA, or ACH).`,
+    `2. Contra Payment Link: A secure checkout link from scripten@outlook.be is emailed to ${safeEmail} (Card, SEPA, or ACH).`,
     `3. Single-Invoice Settlement: Net Studio Total ($${payload.quote.studioTotalUsd.toFixed(2)} USD) is settled via Contra; checkout fees calculate automatically at payment and Contra issues your official Paid receipt.`,
   ];
   const wrappedContra: string[] = [];
@@ -936,7 +936,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
       thickness: 0.5,
       color: colRule,
     });
-    drawTextSafe(p, `Vellex · Scripten Studio   ·   scriptenagency@gmail.com   ·   ${publicOrigin}`, {
+    drawTextSafe(p, `Vellex · Scripten Studio   ·   scripten@outlook.be   ·   ${publicOrigin}`, {
       x: MARGIN_X,
       y: 22,
       size: 6.7,

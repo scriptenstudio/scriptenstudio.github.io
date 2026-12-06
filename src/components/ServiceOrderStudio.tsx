@@ -886,7 +886,7 @@ export function ServiceOrderStudio() {
             Confirm Your <span className="font-normal italic text-[#FF4D4D]">Order.</span>
           </h2>
           <p className="mt-1.5 hidden max-w-2xl text-sm leading-relaxed text-[#A89E9E] sm:block">
-            Set word count, licensing, and target delivery date — confirm your order to download your signed Studio Invoice PDF while we email your Contra payment link.
+            Set word count, licensing, and target delivery date — confirm your order to download your signed Studio Invoice PDF; our studio emails your Contra payment link directly from scripten@outlook.be.
           </p>
         </div>
 
@@ -1699,7 +1699,8 @@ export function ServiceOrderStudio() {
                           </div>
 
                           <div className="rounded-[2px] border border-[#E61919]/40 bg-[#1A0507]/70 px-3 py-2 text-[11px] leading-snug text-[#D8D0CE]">
-                            Contra checkout link + invoice emailed to{' '}
+                            Studio Invoice PDF downloads now; Contra checkout link sent from{' '}
+                            <strong className="text-[#F4F1EE]">scripten@outlook.be</strong> to{' '}
                             <strong className="text-[#F4F1EE]">{clientEmail || 'your email'}</strong> (est.{' '}
                             <strong className="text-[#FF4D4D]">
                               ${quote.contraFeeLowUsd}–${quote.contraFeeHighUsd}
@@ -1942,7 +1943,8 @@ export function ServiceOrderStudio() {
                       Contra Settlement Note
                     </p>
                     <p className="mt-1.5 text-[#D8D0CE]">
-                      Contra escrow link &amp; PDF emailed once logged (est.{' '}
+                      Invoice PDF downloads now; Contra link sent from{' '}
+                      <span className="text-white">scripten@outlook.be</span> (est.{' '}
                       <strong className="text-[#FF4D4D]">
                         ${quote.contraFeeLowUsd}–${quote.contraFeeHighUsd} USD
                       </strong>{' '}
@@ -2007,8 +2009,8 @@ export function ServiceOrderStudio() {
                   {isInvoiceStale
                     ? 'Session edited. Click Confirm Order & Get Invoice to refresh.'
                     : dispatchStatus === 'fallback'
-                      ? 'Could not reach instant studio sync — please attach downloaded PDF to scriptenagency@gmail.com.'
-                      : `Contra checkout link will be sent to ${generatedInvoice.snapshot.clientEmail} · Due ${generatedInvoice.snapshot.deliveryDate}`}
+                      ? 'Could not reach instant studio sync — please attach downloaded PDF to scripten@outlook.be.'
+                      : `Contra checkout link follows from scripten@outlook.be to ${generatedInvoice.snapshot.clientEmail} · Due ${generatedInvoice.snapshot.deliveryDate}`}
                 </p>
               </div>
             </div>
@@ -2151,7 +2153,7 @@ export function ServiceOrderStudio() {
                                     NEUTRAL ENGLISH VOICE OVER · ISOLATED STUDIO AUDIO
                                   </p>
                                   <p className="mt-0.5 text-[10px] text-[#B8B8C0]">
-                                    scriptenagency@gmail.com · contra.com/scripten
+                                    scripten@outlook.be · contra.com/scripten
                                   </p>
                                 </div>
                               </div>
@@ -2395,7 +2397,7 @@ export function ServiceOrderStudio() {
                           <div className="space-y-2 rounded-[2px] border border-amber-500/45 bg-amber-950/30 p-3 text-xs leading-relaxed text-amber-100">
                             <p>
                               {formatOrderSyncError(dispatchErrorCode)} Your invoice PDF is saved locally — retry sync below or email it directly to{' '}
-                              <strong className="text-white">scriptenagency@gmail.com</strong>.
+                              <strong className="text-white">scripten@outlook.be</strong>.
                             </p>
                             <div className="flex flex-wrap gap-2">
                               <button
@@ -2407,7 +2409,7 @@ export function ServiceOrderStudio() {
                                 <span>Retry Server Sync</span>
                               </button>
                               <a
-                                href={`mailto:scriptenagency@gmail.com?subject=${encodeURIComponent(
+                                href={`mailto:scripten@outlook.be?subject=${encodeURIComponent(
                                   `Voice Order ${generatedInvoice.invoiceId} — ${generatedInvoice.snapshot.projectTitle}`
                                 )}&body=${encodeURIComponent(
                                   `${generatedInvoice.briefText}\n\n[Note: Please attach downloaded ${generatedInvoice.fileName}]`
@@ -2427,7 +2429,7 @@ export function ServiceOrderStudio() {
                               <div>
                                 <p className="font-semibold text-[#F4F1EE]">Single Invoice &amp; Scope Locked</p>
                                 <p className="mt-0.5 text-[11px] leading-snug text-[#A89E9E]">
-                                  Invoice <strong className="text-[#D8D0CE]">{generatedInvoice.invoiceId}</strong> is archived with our studio and copied to{' '}
+                                  Invoice <strong className="text-[#D8D0CE]">{generatedInvoice.invoiceId}</strong> is archived with our studio; save your downloaded PDF for{' '}
                                   <strong className="text-[#D8D0CE]">{generatedInvoice.snapshot.clientEmail}</strong>.
                                 </p>
                               </div>
@@ -2439,7 +2441,8 @@ export function ServiceOrderStudio() {
                               <div>
                                 <p className="font-semibold text-[#F4F1EE]">Contra Escrow Checkout Link</p>
                                 <p className="mt-0.5 text-[11px] leading-snug text-[#D8D0CE]">
-                                  We review availability &amp; send your Contra link to pay via card, SEPA, or ACH. Contra issues your official Paid receipt automatically on payment.
+                                  We review availability &amp; email your Contra link from{' '}
+                                  <strong className="text-white">scripten@outlook.be</strong> to pay via card, SEPA, or ACH. Contra issues your official Paid receipt automatically on payment.
                                 </p>
                               </div>
                             </li>
@@ -2483,10 +2486,10 @@ export function ServiceOrderStudio() {
                         <p className="text-[11px] text-[#A89E9E]">
                           Direct studio desk:{' '}
                           <a
-                            href="mailto:scriptenagency@gmail.com"
+                            href="mailto:scripten@outlook.be"
                             className="text-[#FF4D4D] underline underline-offset-2"
                           >
-                            scriptenagency@gmail.com
+                            scripten@outlook.be
                           </a>
                         </p>
                       </div>
