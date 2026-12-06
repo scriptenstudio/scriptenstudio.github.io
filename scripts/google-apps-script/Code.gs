@@ -444,14 +444,19 @@ function buildClientEmailHtml_(params) {
     LOGO_HOSTED_URL +
     '" alt="Vellex" width="28" height="44" style="display:block;border:0;" />' +
     '</td>' +
-    '<td style="vertical-align:middle;">' +
+    '<td bgcolor="#060506" style="background-color:#060506;vertical-align:middle;">' +
     '<div style="color:#f4f1ee;font-size:14.5px;font-weight:700;letter-spacing:0.6px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
-    '<div style="color:#ff4d4d;font-size:10px;font-weight:600;letter-spacing:0.8px;margin-top:2px;">scripten@outlook.be &nbsp;&middot;&nbsp; contra.com/scripten</div>' +
+    '<div style="color:#a89e9e;font-size:10px;font-weight:500;letter-spacing:0.4px;margin-top:2px;">' +
+    '<a href="mailto:' +
+    STUDIO_NOTIFICATION_EMAIL +
+    '" style="color:#b8aeac !important;text-decoration:none;">' +
+    STUDIO_NOTIFICATION_EMAIL +
+    '</a> &nbsp;&middot;&nbsp; <a href="https://contra.com/scripten" style="color:#ff5454 !important;text-decoration:none;">contra.com/scripten</a></div>' +
     '</td>' +
     '</tr></table>' +
     '</td>' +
-    '<td style="text-align:right;vertical-align:middle;">' +
-    '<span style="display:inline-block;padding:4px 9px;background-color:#1c0507;border:1px solid #c41414;color:#ff6b6b;font-size:10px;font-weight:700;letter-spacing:0.9px;">' +
+    '<td bgcolor="#060506" style="background-color:#060506;text-align:right;vertical-align:middle;">' +
+    '<span style="display:inline-block;padding:4px 9px;background-color:#1c0507;border:1px solid #c41414;color:#ff6b6b;font-size:10px;font-weight:700;letter-spacing:0.9px;white-space:nowrap;">' +
     escapeHtml_(params.invoiceId) +
     '</span>' +
     '</td>' +
@@ -459,9 +464,9 @@ function buildClientEmailHtml_(params) {
     '</td>' +
     '</tr>' +
     // Editorial Welcome Hero matching Website Section Header
-    '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:26px 24px 18px 24px;">' +
+    '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:24px 24px 18px 24px;">' +
     '<div style="color:#ff4d4d;font-size:10.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;">Order Received</div>' +
-    '<h1 style="margin:6px 0 8px 0;font-size:22px;line-height:1.22;color:#f4f1ee;font-weight:700;">Brief received for <span style="color:#ff4d4d;">' +
+    '<h1 style="margin:6px 0 8px 0;font-size:20px;line-height:1.25;color:#f4f1ee;font-weight:700;">Brief received for <span style="color:#ff4d4d;">' +
     escapeHtml_(params.projectTitle) +
     '</span>.</h1>' +
     '<p style="margin:0;font-size:13.5px;line-height:1.6;color:#b8aeac;">Hi ' +
@@ -510,7 +515,11 @@ function buildClientEmailHtml_(params) {
     '<tr><td height="8" bgcolor="#0a0708" style="background-color:#0a0708;height:8px;line-height:8px;font-size:1px;">&nbsp;</td></tr>' +
     '<tr><td bgcolor="#160608" style="background-color:#160608;border:1px solid #5c181d;padding:11px 14px;">' +
     '<div style="color:#ff5454;font-size:11.5px;font-weight:700;">02 &nbsp;&middot;&nbsp; Contra Checkout Link</div>' +
-    '<div style="color:#dfd7d5;font-size:12px;line-height:1.45;margin-top:3px;">We will email your secure Contra payment link ASAP from <strong style="color:#ffffff;">scripten@outlook.be</strong> (Card, SEPA, or ACH). Contra issues your official Paid receipt automatically.</div>' +
+    '<div style="color:#dfd7d5;font-size:12px;line-height:1.45;margin-top:3px;">We will email your secure Contra payment link ASAP from <a href="mailto:' +
+    STUDIO_NOTIFICATION_EMAIL +
+    '" style="color:#ffffff !important;font-weight:700;text-decoration:none;">' +
+    STUDIO_NOTIFICATION_EMAIL +
+    '</a> (Card, SEPA, or ACH). Contra issues your official Paid receipt automatically.</div>' +
     '</td></tr>' +
     '<tr><td height="8" bgcolor="#0a0708" style="background-color:#0a0708;height:8px;line-height:8px;font-size:1px;">&nbsp;</td></tr>' +
     '<tr><td bgcolor="#0d0b0d" style="background-color:#0d0b0d;border:1px solid #242126;padding:11px 14px;">' +
@@ -520,20 +529,23 @@ function buildClientEmailHtml_(params) {
     '</table>' +
     '</td></tr>' +
     // Domain-aligned Crimson CTA + Dark Obsidian Footer
-    '<tr><td style="padding:0 24px 24px 24px;text-align:center;">' +
+    '<tr><td bgcolor="#0a0708" align="center" style="background-color:#0a0708;padding:0 24px 24px 24px;text-align:center;">' +
+    '<table cellspacing="0" cellpadding="0" border="0" bgcolor="#c41414" style="margin:0 auto;background-color:#c41414;border-collapse:collapse;"><tr>' +
+    '<td bgcolor="#c41414" align="center" style="background-color:#c41414;border:1px solid #e61919;border-radius:2px;">' +
     '<a href="' +
     SITE_ORIGIN_URL +
-    '/#order" style="display:inline-block;padding:12px 26px;background-color:#c41414;border:1px solid #e61919;color:#ffffff;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:1.2px;border-radius:2px;">VISIT SCRIPTEN STUDIO</a>' +
+    '/#order" style="display:inline-block;padding:12px 26px;color:#ffffff !important;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:1.2px;">VISIT SCRIPTEN STUDIO</a>' +
+    '</td></tr></table>' +
     '</td></tr>' +
-    '<tr bgcolor="#050506" style="background-color:#050506;border-top:1px solid #241517;"><td style="padding:16px 24px;text-align:center;color:#8a8080;font-size:11px;line-height:1.55;">' +
-    'Sent automatically because you confirmed a voiceover brief at <a href="' +
+    '<tr bgcolor="#050506" style="background-color:#050506;border-top:1px solid #241517;"><td bgcolor="#050506" style="background-color:#050506;padding:16px 24px;text-align:center;color:#8a8080;font-size:11px;line-height:1.6;">' +
+    'Vellex &middot; Scripten Studio &nbsp;&middot;&nbsp; <a href="' +
     SITE_ORIGIN_URL +
-    '" style="color:#f4f1ee;text-decoration:none;">scripten.pages.dev</a>.<br>' +
-    'Direct Studio Desk: <a href="mailto:' +
+    '" style="color:#f4f1ee !important;text-decoration:none;">scripten.pages.dev</a><br>' +
+    'Direct Desk: <a href="mailto:' +
     STUDIO_NOTIFICATION_EMAIL +
-    '" style="color:#ff4d4d;text-decoration:none;">' +
+    '" style="color:#ff4d4d !important;text-decoration:none;">' +
     STUDIO_NOTIFICATION_EMAIL +
-    '</a> &nbsp;&middot;&nbsp; Contra: contra.com/scripten' +
+    '</a> &nbsp;&middot;&nbsp; <a href="https://contra.com/scripten" style="color:#a89e9e !important;text-decoration:none;">contra.com/scripten</a>' +
     '</td></tr>' +
     '</table>' +
     '</td></tr></table></body></html>'
