@@ -2149,10 +2149,7 @@ export function ServiceOrderStudio() {
                                 />
                                 <div>
                                   <p className="text-sm font-bold tracking-wider">VELLEX · SCRIPTEN STUDIO</p>
-                                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FF5E5E]">
-                                    NEUTRAL ENGLISH VOICE OVER · ISOLATED STUDIO AUDIO
-                                  </p>
-                                  <p className="mt-0.5 text-[10px] text-[#B8B8C0]">
+                                  <p className="mt-1 text-[10.5px] text-[#B8B8C0]">
                                     scripten@outlook.be · contra.com/scripten
                                   </p>
                                 </div>

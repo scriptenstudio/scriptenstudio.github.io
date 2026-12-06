@@ -321,7 +321,7 @@
       '</td>' +
       '<td bgcolor="#ffffff" style="background-color:#ffffff;vertical-align:middle;color:#111115;">' +
       '<div style="color:#111115;font-size:14.5px;font-weight:700;letter-spacing:0.6px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
-      '<div style="color:#c41414;font-size:9.5px;font-weight:700;letter-spacing:1px;margin-top:2px;">NEUTRAL ENGLISH VOICE OVER &middot; MASTERED AUDIO</div>' +
+      '<div style="color:#c41414;font-size:9.5px;font-weight:600;letter-spacing:0.6px;margin-top:2px;">scripten@outlook.be &nbsp;&middot;&nbsp; contra.com/scripten</div>' +
       '</td>' +
       '</tr></table>' +
       '</td>' +

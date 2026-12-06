@@ -46,7 +46,7 @@ export function CinemaHero({ onPlayFeatured, isModalOpen }: CinemaHeroProps) {
   return (
     <section
       id="top"
-      aria-label="Vellex Neutral English Voice Over Showcase"
+      aria-label="Vellex Scripten Studio Voice Over Showcase"
       className="relative flex min-h-[54dvh] sm:min-h-[68dvh] items-center overflow-x-clip border-b cinema-rule pb-8 pt-6 sm:pb-12 sm:pt-10"
     >
       {/* Atmospheric Masked Festival Stage Background Video (zero bloat download on reduced-motion / Save-Data) */}
@@ -97,7 +97,7 @@ export function CinemaHero({ onPlayFeatured, isModalOpen }: CinemaHeroProps) {
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#A89E9E] sm:text-[11px]">
-                VELLEX &nbsp;·&nbsp; SCRIPTEN STUDIO &nbsp;·&nbsp; NEUTRAL / TRANSATLANTIC ENGLISH VOICE
+                VELLEX &nbsp;·&nbsp; SCRIPTEN STUDIO
               </p>
 
               <h1

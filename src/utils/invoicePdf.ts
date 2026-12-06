@@ -363,22 +363,15 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   drawTextSafe(page, 'VELLEX · SCRIPTEN STUDIO', {
     x: MARGIN_X + 46,
-    y: height - 34,
+    y: height - 38,
     size: 14.5,
     font: fontBold,
     color: colWhite,
   });
-  drawTextSafe(page, 'NEUTRAL ENGLISH VOICE OVER · ISOLATED STUDIO AUDIO', {
-    x: MARGIN_X + 46,
-    y: height - 48,
-    size: 7.1,
-    font: fontSemi,
-    color: colCrimsonBright,
-  });
   drawTextSafe(page, 'scripten@outlook.be   ·   contra.com/scripten', {
     x: MARGIN_X + 46,
-    y: height - 62,
-    size: 7.5,
+    y: height - 55,
+    size: 8.0,
     font: fontReg,
     color: rgb(0.75, 0.75, 0.79),
   });

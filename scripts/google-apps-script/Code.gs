@@ -267,7 +267,6 @@ function buildServerStatementPdf_(params) {
     '</td>' +
     '<td style="vertical-align:middle;">' +
     '<div style="color:#f7f6f5;font-size:15px;font-weight:700;letter-spacing:0.6px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
-    '<div style="color:#ff5454;font-size:8.5px;font-weight:700;letter-spacing:1px;margin-top:3px;">NEUTRAL ENGLISH VOICE OVER &middot; ISOLATED STUDIO AUDIO</div>' +
     '<div style="color:#b8b4b8;font-size:8.8px;margin-top:4px;">scripten@outlook.be &nbsp;&middot;&nbsp; contra.com/scripten</div>' +
     '</td>' +
     '</tr></table>' +
@@ -446,7 +445,7 @@ function buildClientEmailHtml_(params) {
     '</td>' +
     '<td style="vertical-align:middle;">' +
     '<div style="color:#f4f1ee;font-size:14.5px;font-weight:700;letter-spacing:0.6px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
-    '<div style="color:#ff4d4d;font-size:10px;font-weight:600;letter-spacing:1.1px;margin-top:2px;">NEUTRAL ENGLISH VOICE OVER &middot; MASTERED AUDIO</div>' +
+    '<div style="color:#ff4d4d;font-size:10px;font-weight:600;letter-spacing:0.8px;margin-top:2px;">scripten@outlook.be &nbsp;&middot;&nbsp; contra.com/scripten</div>' +
     '</td>' +
     '</tr></table>' +
     '</td>' +
