@@ -193,6 +193,11 @@
     }
   }
 
+  // RoosterJS / Outlook Web Compose forces dark text on pasted blocks in Light Theme;
+  // therefore the pasted card uses a paste-safe High-Contrast Studio Statement theme
+  // (Crisp #FFFFFF paper + #111115 ink + #C41414 Crimson accents matching the signed PDF),
+  // where red CTA cells (#C41414 + #FFFFFF <a>) and dark ink on white paper are 100% immune
+  // to black-on-black text collapse across Outlook Web, Gmail, and Apple Mail.
   function buildLineItemRows(items) {
     var rows = Array.isArray(items) ? items : [];
     return rows
@@ -201,12 +206,12 @@
         var detail = Array.isArray(row) ? row[1] : row && row.detail;
         var amountUsd = Array.isArray(row) ? row[2] : row && row.amountUsd;
         var includedTag = Array.isArray(row) ? row[3] : row && row.includedTag;
-        var bg = idx % 2 === 1 ? '#0c090b' : '#080608';
+        var bg = idx % 2 === 1 ? '#fafafc' : '#ffffff';
         var rightHtml = includedTag
-          ? '<span style="color:#34d399;font-weight:700;font-size:10px;letter-spacing:0.7px;white-space:nowrap;">' +
+          ? '<span style="color:#047857;font-weight:700;font-size:10.5px;letter-spacing:0.6px;white-space:nowrap;">' +
             escapeHtml(includedTag) +
             '</span>'
-          : '<span style="color:#f4f1ee;font-weight:700;font-size:12px;white-space:nowrap;">' +
+          : '<span style="color:#111115;font-weight:700;font-size:12px;white-space:nowrap;">' +
             formatUsd(amountUsd) +
             '</span>';
 
@@ -220,11 +225,11 @@
           bg +
           '" style="background-color:' +
           bg +
-          ';padding:10px 12px;border-bottom:1px solid #1f171a;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;">' +
-          '<div style="color:#f4f1ee;font-weight:600;font-size:12px;line-height:1.35;">' +
+          ';color:#111115;padding:10px 12px;border-bottom:1px solid #e6e6ec;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;">' +
+          '<div style="color:#111115;font-weight:600;font-size:12px;line-height:1.35;">' +
           escapeHtml(label) +
           '</div>' +
-          '<div style="color:#9e9494;font-size:10.5px;line-height:1.4;margin-top:2px;">' +
+          '<div style="color:#52525b;font-size:10.5px;line-height:1.4;margin-top:2px;">' +
           escapeHtml(detail) +
           '</div>' +
           '</td>' +
@@ -232,7 +237,7 @@
           bg +
           '" style="background-color:' +
           bg +
-          ';padding:10px 12px;border-bottom:1px solid #1f171a;text-align:right;vertical-align:top;">' +
+          ';color:#111115;padding:10px 12px;border-bottom:1px solid #e6e6ec;text-align:right;vertical-align:top;">' +
           rightHtml +
           '</td>' +
           '</tr>'
@@ -251,8 +256,8 @@
 
     var badgeText = isFollowup ? 'BRIEF FOLLOW-UP' : 'SESSION CONFIRMED';
     var heroHeadline = isFollowup
-      ? 'Quick note on <span style="color:#ff4d4d;">' + escapeHtml(order.t) + '</span>.'
-      : 'Booth slot locked for <span style="color:#ff4d4d;">' + escapeHtml(order.t) + '</span>.';
+      ? 'Quick note on <span style="color:#c41414;">' + escapeHtml(order.t) + '</span>.'
+      : 'Booth slot locked for <span style="color:#c41414;">' + escapeHtml(order.t) + '</span>.';
     var heroCopy = isFollowup
       ? 'Hi ' +
         escapeHtml(order.n) +
@@ -261,21 +266,21 @@
         '). Before I roll in the booth, please confirm the note below so your master files hit the exact mark.'
       : 'Hi ' +
         escapeHtml(order.n) +
-        ', I have reviewed your script &amp; scheduling cues — your recording slot is locked for target delivery on <strong style="color:#ffffff;">' +
+        ', I have reviewed your script &amp; scheduling cues — your recording slot is locked for target delivery on <strong style="color:#111115;">' +
         escapeHtml(order.due) +
         '</strong> (' +
         escapeHtml(order.ta) +
         ').' +
         (hasCustomContra
-          ? ' Complete escrow checkout via the button below and production starts immediately.'
+          ? ' Complete escrow checkout via the red button below and production starts immediately.'
           : ' Your itemized studio confirmation is ready below.');
 
     var noteHtml = note
-      ? '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 16px 24px;">' +
-        '<table width="100%" bgcolor="#120a0c" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#120a0c;border-left:3px solid #ff4d4d;border-collapse:collapse;">' +
-        '<tr><td bgcolor="#120a0c" style="background-color:#120a0c;padding:12px 14px;word-break:break-word;overflow-wrap:anywhere;">' +
-        '<div style="color:#ff5454;font-size:10px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;">STUDIO NOTE</div>' +
-        '<div style="color:#f4f1ee;font-size:13px;line-height:1.55;margin-top:4px;white-space:pre-wrap;">' +
+      ? '<tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:0 24px 16px 24px;">' +
+        '<table width="100%" bgcolor="#fef2f2" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#fef2f2;border-left:3px solid #c41414;border-collapse:collapse;">' +
+        '<tr><td bgcolor="#fef2f2" style="background-color:#fef2f2;padding:12px 14px;color:#111115;word-break:break-word;overflow-wrap:anywhere;">' +
+        '<div style="color:#c41414;font-size:10px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;">STUDIO NOTE</div>' +
+        '<div style="color:#111115;font-size:13px;line-height:1.55;margin-top:4px;white-space:pre-wrap;">' +
         escapeHtml(note) +
         '</div>' +
         '</td></tr></table></td></tr>'
@@ -296,48 +301,53 @@
         : 'Use the red checkout button above to access our Contra studio desk (Card, SEPA, or ACH) or reply here with any final brief notes.';
 
     var spacerRow =
-      '<tr><td height="8" bgcolor="#0a0708" style="background-color:#0a0708;height:8px;line-height:8px;font-size:1px;">&nbsp;</td></tr>';
+      '<tr><td height="8" bgcolor="#ffffff" style="background-color:#ffffff;height:8px;line-height:8px;font-size:1px;">&nbsp;</td></tr>';
 
     return (
-      '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#050506;border-collapse:collapse;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ee;">' +
+      '<table width="100%" bgcolor="#ededf1" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#ededf1;border-collapse:collapse;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#111115;">' +
       '<tr>' +
-      '<td align="center" bgcolor="#050506" style="background-color:#050506;padding:24px 12px;">' +
-      '<table width="620" bgcolor="#0a0708" cellspacing="0" cellpadding="0" border="0" style="max-width:620px;width:100%;background-color:#0a0708;border:1px solid #3a1216;border-top:3px solid #e61919;border-collapse:collapse;">' +
-      // Masthead
+      '<td align="center" bgcolor="#ededf1" style="background-color:#ededf1;padding:24px 12px;">' +
+      '<table width="620" bgcolor="#ffffff" cellspacing="0" cellpadding="0" border="0" style="max-width:620px;width:100%;background-color:#ffffff;border:1px solid #d4d4dc;border-top:4px solid #c41414;border-collapse:collapse;">' +
+      // Studio Statement Masthead (Paste-Safe High Contrast)
       '<tr>' +
-      '<td bgcolor="#060506" style="background-color:#060506;padding:18px 20px;border-bottom:1px solid #2b1316;">' +
-      '<table width="100%" bgcolor="#060506" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#060506;border-collapse:collapse;"><tr>' +
-      '<td bgcolor="#060506" style="background-color:#060506;vertical-align:middle;">' +
-      '<table bgcolor="#060506" cellspacing="0" cellpadding="0" border="0" style="background-color:#060506;border-collapse:collapse;"><tr>' +
-      '<td bgcolor="#060506" style="background-color:#060506;padding-right:12px;vertical-align:middle;">' +
+      '<td bgcolor="#ffffff" style="background-color:#ffffff;padding:18px 24px;border-bottom:2px solid #e4e4ec;color:#111115;">' +
+      '<table width="100%" bgcolor="#ffffff" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#ffffff;border-collapse:collapse;"><tr>' +
+      '<td bgcolor="#ffffff" style="background-color:#ffffff;vertical-align:middle;">' +
+      '<table bgcolor="#ffffff" cellspacing="0" cellpadding="0" border="0" style="background-color:#ffffff;border-collapse:collapse;"><tr>' +
+      '<td bgcolor="#ffffff" style="background-color:#ffffff;padding-right:12px;vertical-align:middle;">' +
       '<img src="' +
       escapeHtml(logoUrl) +
       '" alt="Vellex" width="28" height="44" style="display:block;border:0;" />' +
       '</td>' +
-      '<td bgcolor="#060506" style="background-color:#060506;vertical-align:middle;">' +
-      '<div style="color:#f4f1ee;font-size:14px;font-weight:700;letter-spacing:0.6px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
-      '<div style="color:#ff4d4d;font-size:9.5px;font-weight:600;letter-spacing:1px;margin-top:2px;">NEUTRAL ENGLISH VOICE OVER &middot; MASTERED AUDIO</div>' +
+      '<td bgcolor="#ffffff" style="background-color:#ffffff;vertical-align:middle;color:#111115;">' +
+      '<div style="color:#111115;font-size:14.5px;font-weight:700;letter-spacing:0.6px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
+      '<div style="color:#c41414;font-size:9.5px;font-weight:700;letter-spacing:1px;margin-top:2px;">NEUTRAL ENGLISH VOICE OVER &middot; MASTERED AUDIO</div>' +
       '</td>' +
       '</tr></table>' +
       '</td>' +
-      '<td bgcolor="#060506" style="background-color:#060506;text-align:right;vertical-align:middle;padding-left:8px;">' +
-      '<span style="display:inline-block;padding:4px 8px;background-color:#1c0507;border:1px solid #c41414;color:#ff6b6b;font-size:9.5px;font-weight:700;letter-spacing:0.8px;white-space:nowrap;">' +
+      '<td bgcolor="#ffffff" style="background-color:#ffffff;text-align:right;vertical-align:middle;padding-left:8px;">' +
+      '<table cellspacing="0" cellpadding="0" border="0" align="right" bgcolor="#c41414" style="background-color:#c41414;border-collapse:collapse;"><tr>' +
+      '<td bgcolor="#c41414" style="background-color:#c41414;padding:4px 9px;border-radius:2px;">' +
+      '<a href="' +
+      escapeHtml(ctaUrl) +
+      '" style="color:#ffffff;text-decoration:none;font-size:10px;font-weight:700;letter-spacing:0.8px;white-space:nowrap;">' +
       escapeHtml(order.id) +
-      '</span>' +
+      '</a>' +
+      '</td></tr></table>' +
       '</td>' +
       '</tr></table>' +
       '</td>' +
       '</tr>' +
       // Hero Welcome
       '<tr>' +
-      '<td bgcolor="#0a0708" style="background-color:#0a0708;padding:24px 24px 16px 24px;word-break:break-word;overflow-wrap:anywhere;">' +
-      '<div style="color:#ff4d4d;font-size:10.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;">' +
+      '<td bgcolor="#ffffff" style="background-color:#ffffff;padding:24px 24px 16px 24px;color:#111115;word-break:break-word;overflow-wrap:anywhere;">' +
+      '<div style="color:#c41414;font-size:10.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;">' +
       badgeText +
       '</div>' +
-      '<div style="margin:6px 0 8px 0;font-size:21px;line-height:1.24;color:#f4f1ee;font-weight:700;">' +
+      '<div style="margin:6px 0 8px 0;font-size:21px;line-height:1.24;color:#111115;font-weight:700;">' +
       heroHeadline +
       '</div>' +
-      '<div style="margin:0;font-size:13.5px;line-height:1.6;color:#b8aeac;">' +
+      '<div style="margin:0;font-size:13.5px;line-height:1.6;color:#3f3f46;">' +
       heroCopy +
       '</div>' +
       '</td>' +
@@ -345,21 +355,21 @@
       noteHtml +
       // Total Box
       '<tr>' +
-      '<td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 16px 24px;">' +
-      '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#050506;border:1px solid #3a1216;border-collapse:collapse;">' +
+      '<td bgcolor="#ffffff" style="background-color:#ffffff;padding:0 24px 16px 24px;">' +
+      '<table width="100%" bgcolor="#f5f5f7" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#f5f5f7;border:1px solid #d4d4dc;border-collapse:collapse;">' +
       '<tr>' +
-      '<td bgcolor="#050506" style="background-color:#050506;padding:15px 18px;vertical-align:middle;">' +
-      '<div style="color:#a89e9e;font-size:10px;font-weight:700;letter-spacing:1.2px;">STUDIO NET TOTAL</div>' +
-      '<div style="color:#34d399;font-size:25px;font-weight:700;margin-top:2px;">' +
+      '<td bgcolor="#f5f5f7" style="background-color:#f5f5f7;padding:15px 18px;vertical-align:middle;color:#111115;">' +
+      '<div style="color:#52525b;font-size:10px;font-weight:700;letter-spacing:1.2px;">STUDIO NET TOTAL</div>' +
+      '<div style="color:#047857;font-size:25px;font-weight:700;margin-top:2px;">' +
       formatUsd(order.tot) +
-      ' <span style="font-size:13px;font-weight:600;color:#6ee7b7;">USD</span></div>' +
+      ' <span style="font-size:13px;font-weight:600;color:#059669;">USD</span></div>' +
       '</td>' +
-      '<td bgcolor="#050506" style="background-color:#050506;padding:15px 18px;text-align:right;vertical-align:middle;">' +
-      '<div style="color:#a89e9e;font-size:10px;font-weight:700;letter-spacing:1px;">TARGET DELIVERY</div>' +
-      '<div style="color:#f4f1ee;font-size:14.5px;font-weight:600;margin-top:3px;">' +
+      '<td bgcolor="#f5f5f7" style="background-color:#f5f5f7;padding:15px 18px;text-align:right;vertical-align:middle;color:#111115;">' +
+      '<div style="color:#52525b;font-size:10px;font-weight:700;letter-spacing:1px;">TARGET DELIVERY</div>' +
+      '<div style="color:#111115;font-size:14.5px;font-weight:700;margin-top:3px;">' +
       escapeHtml(order.due) +
       '</div>' +
-      '<div style="color:#ff4d4d;font-size:11px;font-weight:600;margin-top:2px;">' +
+      '<div style="color:#c41414;font-size:11px;font-weight:600;margin-top:2px;">' +
       escapeHtml(order.ta) +
       '</div>' +
       '</td>' +
@@ -367,12 +377,12 @@
       '</table>' +
       '</td>' +
       '</tr>' +
-      // Bulletproof Table-Cell CTA Button (Outlook Classic / Web / Gmail compatible)
+      // Bulletproof Table-Cell Crimson CTA Button
       '<tr>' +
-      '<td bgcolor="#0a0708" align="center" style="background-color:#0a0708;padding:2px 24px 20px 24px;text-align:center;">' +
+      '<td bgcolor="#ffffff" align="center" style="background-color:#ffffff;padding:2px 24px 20px 24px;text-align:center;">' +
       '<table cellspacing="0" cellpadding="0" border="0" bgcolor="#c41414" style="margin:0 auto;background-color:#c41414;border-collapse:collapse;">' +
       '<tr>' +
-      '<td align="center" bgcolor="#c41414" style="background-color:#c41414;border:1px solid #e61919;border-radius:2px;">' +
+      '<td align="center" bgcolor="#c41414" style="background-color:#c41414;border:1px solid #991b1b;border-radius:2px;">' +
       '<a href="' +
       escapeHtml(ctaUrl) +
       '" style="display:inline-block;padding:13px 28px;color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:1.1px;">' +
@@ -383,26 +393,26 @@
       '</table>' +
       '</td>' +
       '</tr>' +
-      // Session Line Items Table
+      // Session Line Items Table (matching signed PDF clean invoice table)
       '<tr>' +
-      '<td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 18px 24px;">' +
-      '<table width="100%" bgcolor="#080608" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#080608;border:1px solid #24191b;border-collapse:collapse;">' +
+      '<td bgcolor="#ffffff" style="background-color:#ffffff;padding:0 24px 18px 24px;">' +
+      '<table width="100%" bgcolor="#ffffff" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#ffffff;border:1px solid #dcdce2;border-collapse:collapse;">' +
       '<tr>' +
-      '<th bgcolor="#12090b" style="background-color:#12090b;padding:8px 12px;text-align:left;color:#ff4d4d;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">SESSION SUMMARY</th>' +
-      '<th bgcolor="#12090b" style="background-color:#12090b;padding:8px 12px;text-align:right;color:#a89e9e;font-size:10px;letter-spacing:1px;border-bottom:1px solid #2e1518;">RATE</th>' +
+      '<th bgcolor="#f2f2f5" style="background-color:#f2f2f5;padding:9px 12px;text-align:left;color:#c41414;font-size:10px;font-weight:700;letter-spacing:1px;border-bottom:1px solid #dcdce2;">SESSION SUMMARY</th>' +
+      '<th bgcolor="#f2f2f5" style="background-color:#f2f2f5;padding:9px 12px;text-align:right;color:#52525b;font-size:10px;font-weight:700;letter-spacing:1px;border-bottom:1px solid #dcdce2;">RATE</th>' +
       '</tr>' +
       buildLineItemRows(order.items) +
       '</table>' +
       '</td>' +
       '</tr>' +
-      // 01 / 02 / 03 Dark Cards with Outlook-safe spacer rows
+      // 01 / 02 / 03 Clean Step Cards
       '<tr>' +
-      '<td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 20px 24px;">' +
-      '<div style="color:#a89e9e;font-size:10px;font-weight:700;letter-spacing:1.2px;margin-bottom:8px;">NEXT STEPS</div>' +
-      '<table width="100%" bgcolor="#0a0708" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#0a0708;border-collapse:collapse;">' +
-      '<tr><td bgcolor="#0d0b0d" style="background-color:#0d0b0d;border:1px solid #242126;padding:11px 14px;word-break:break-word;overflow-wrap:anywhere;">' +
-      '<div style="color:#34d399;font-size:11.5px;font-weight:700;">01 &nbsp;&middot;&nbsp; Scope &amp; Scheduling Confirmed</div>' +
-      '<div style="color:#b8aeac;font-size:12px;line-height:1.45;margin-top:3px;">Your ' +
+      '<td bgcolor="#ffffff" style="background-color:#ffffff;padding:0 24px 20px 24px;color:#111115;">' +
+      '<div style="color:#52525b;font-size:10px;font-weight:700;letter-spacing:1.2px;margin-bottom:8px;">NEXT STEPS</div>' +
+      '<table width="100%" bgcolor="#ffffff" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#ffffff;border-collapse:collapse;">' +
+      '<tr><td bgcolor="#f8f8fa" style="background-color:#f8f8fa;border:1px solid #e4e4ec;padding:11px 14px;color:#111115;word-break:break-word;overflow-wrap:anywhere;">' +
+      '<div style="color:#047857;font-size:11.5px;font-weight:700;">01 &nbsp;&middot;&nbsp; Scope &amp; Scheduling Confirmed</div>' +
+      '<div style="color:#3f3f46;font-size:12px;line-height:1.45;margin-top:3px;">Your ' +
       Number(order.w || 0) +
       '-word brief (' +
       escapeHtml(order.lic) +
@@ -411,16 +421,16 @@
       '.</div>' +
       '</td></tr>' +
       spacerRow +
-      '<tr><td bgcolor="#160608" style="background-color:#160608;border:1px solid #5c181d;padding:11px 14px;word-break:break-word;overflow-wrap:anywhere;">' +
-      '<div style="color:#ff5454;font-size:11.5px;font-weight:700;">02 &nbsp;&middot;&nbsp; Contra Escrow Settlement</div>' +
-      '<div style="color:#dfd7d5;font-size:12px;line-height:1.45;margin-top:3px;">' +
+      '<tr><td bgcolor="#fef2f2" style="background-color:#fef2f2;border:1px solid #fecaca;border-left:3px solid #c41414;padding:11px 14px;color:#111115;word-break:break-word;overflow-wrap:anywhere;">' +
+      '<div style="color:#c41414;font-size:11.5px;font-weight:700;">02 &nbsp;&middot;&nbsp; Contra Escrow Settlement</div>' +
+      '<div style="color:#27272a;font-size:12px;line-height:1.45;margin-top:3px;">' +
       step2Copy +
       '</div>' +
       '</td></tr>' +
       spacerRow +
-      '<tr><td bgcolor="#0d0b0d" style="background-color:#0d0b0d;border:1px solid #242126;padding:11px 14px;word-break:break-word;overflow-wrap:anywhere;">' +
-      '<div style="color:#f4f1ee;font-size:11.5px;font-weight:700;">03 &nbsp;&middot;&nbsp; Isolated Studio Delivery</div>' +
-      '<div style="color:#b8aeac;font-size:12px;line-height:1.45;margin-top:3px;">Delivered in ' +
+      '<tr><td bgcolor="#f8f8fa" style="background-color:#f8f8fa;border:1px solid #e4e4ec;padding:11px 14px;color:#111115;word-break:break-word;overflow-wrap:anywhere;">' +
+      '<div style="color:#111115;font-size:11.5px;font-weight:700;">03 &nbsp;&middot;&nbsp; Isolated Studio Delivery</div>' +
+      '<div style="color:#3f3f46;font-size:12px;line-height:1.45;margin-top:3px;">Delivered in ' +
       escapeHtml(order.fmt) +
       ' with 2 complimentary pickup rounds included.</div>' +
       '</td></tr>' +
@@ -429,15 +439,15 @@
       '</tr>' +
       // Studio Footer
       '<tr>' +
-      '<td bgcolor="#050506" style="background-color:#050506;border-top:1px solid #241517;padding:16px 24px;text-align:center;color:#8a8080;font-size:11px;line-height:1.55;">' +
+      '<td bgcolor="#f4f4f6" style="background-color:#f4f4f6;border-top:1px solid #e4e4ec;padding:16px 24px;text-align:center;color:#52525b;font-size:11px;line-height:1.55;">' +
       'Vellex &middot; Scripten Studio &nbsp;&middot;&nbsp; <a href="mailto:' +
       STUDIO_EMAIL +
-      '" style="color:#ff4d4d;text-decoration:none;">' +
+      '" style="color:#c41414;font-weight:600;text-decoration:none;">' +
       STUDIO_EMAIL +
       '</a><br>' +
       '<a href="' +
       escapeHtml(PUBLIC_ORIGIN) +
-      '" style="color:#f4f1ee;text-decoration:none;">' +
+      '" style="color:#111115;font-weight:600;text-decoration:none;">' +
       escapeHtml(PUBLIC_ORIGIN.replace(/^https?:\/\//, '')) +
       '</a> &nbsp;&middot;&nbsp; Contra: contra.com/scripten' +
       '</td>' +
@@ -545,9 +555,8 @@
   }
 
   function init() {
-    var decodedResult = decodePayload();
     var state = {
-      order: decodedResult.order,
+      order: cloneDefaultOrder(),
       mode: 'checkout',
       contraUrl: '',
       note: '',
@@ -564,7 +573,6 @@
     var noteInput = document.getElementById('studio-note-input');
     var copyComposeBtn = document.getElementById('copy-and-compose-btn');
     var copyRichBtn = document.getElementById('copy-rich-btn');
-    var copySubjectBtn = document.getElementById('copy-subject-btn');
     var mailtoBtn = document.getElementById('mailto-fallback-btn');
     var statusBox = document.getElementById('copy-status');
     var modeCheckoutBtn = document.getElementById('mode-checkout');
@@ -721,14 +729,12 @@
           copyComposeBtn.classList.add('copied');
           copyComposeBtn.textContent = 'Copied! Opening Email Draft — Press Ctrl+V';
           showStatus(
-            'Website card copied! Your email client is opening a fresh draft with clean Subject ("' +
-              subject +
-              '"). Just press Ctrl+V in the message body and send.'
+            'Card copied! When Outlook opens: press Ctrl+V in the email box (if old text is inside, press Ctrl+A then Backspace first, then Ctrl+V).'
           );
           window.location.href = 'mailto:' + targetEmail + '?subject=' + encodeURIComponent(subject);
           window.setTimeout(function () {
             copyComposeBtn.classList.remove('copied');
-            copyComposeBtn.textContent = '1. Copy Card & Open Email Draft (Zero Subject Leak)';
+            copyComposeBtn.textContent = '2. Copy Card & Open Email Draft';
           }, 3400);
         },
         function () {
@@ -742,35 +748,20 @@
       copyCardToClipboard(
         state,
         function () {
-          copyRichBtn.textContent = 'Card Copied! Remember to update Subject if replying';
+          copyRichBtn.textContent = 'Copied Card!';
           showStatus(
-            'Styled dark card copied! Note: If pasting inside an existing "New Order" thread instead of button #1, remember to replace the Subject with: ' +
-              buildSubject(state)
+            'Card copied! Press Ctrl+V inside your Outlook email body (Subject: ' +
+              buildSubject(state) +
+              ').'
           );
           window.setTimeout(function () {
-            copyRichBtn.textContent = '2. Copy Website Card Only (For Ctrl+V)';
+            copyRichBtn.textContent = 'Copy Card Only';
           }, 3400);
         },
         function () {
           showStatus('Clipboard permission blocked — select the preview card and press Ctrl+C.', true);
         }
       );
-    });
-
-    copySubjectBtn.addEventListener('click', function () {
-      var subj = buildSubject(state);
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        navigator.clipboard
-          .writeText(subj)
-          .then(function () {
-            showStatus('Subject line copied: ' + subj);
-          })
-          .catch(function () {
-            showStatus('Subject: ' + subj);
-          });
-      } else {
-        showStatus('Subject: ' + subj);
-      }
     });
 
     window.addEventListener('hashchange', function () {

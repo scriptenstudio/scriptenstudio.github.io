@@ -17,7 +17,6 @@
         --crimson-dark: #c41414;
         --crimson-soft: #ff5454;
         --matrix: #34d399;
-        --amber: #f59e0b;
         --text: #f4f1ee;
         --muted: #a89e9e;
       }
@@ -176,6 +175,14 @@
         gap: 9px;
         margin-top: 16px;
       }
+      .sub-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 8px;
+      }
+      @media (max-width: 520px) {
+        .sub-actions { grid-template-columns: minmax(0, 1fr); }
+      }
       .btn {
         display: inline-flex;
         align-items: center;
@@ -187,7 +194,7 @@
         padding: 10px 14px;
         font-size: 11px;
         font-weight: 700;
-        letter-spacing: 0.1em;
+        letter-spacing: 0.09em;
         text-transform: uppercase;
         text-decoration: none;
         cursor: pointer;
@@ -196,27 +203,24 @@
         color: var(--text);
         transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
       }
+      .btn-sub {
+        min-height: 40px;
+        font-size: 10.5px;
+        padding: 8px 10px;
+      }
       .btn:hover { border-color: var(--crimson); color: #fff; }
       .btn:active { transform: translateY(1px); }
       .btn-primary {
         background: var(--crimson-dark);
         border-color: var(--crimson);
         color: #ffffff;
+        min-height: 50px;
+        font-size: 11.5px;
       }
       .btn-primary:hover { background: var(--crimson); }
       .btn-primary.copied {
         background: #065f46;
         border-color: var(--matrix);
-        color: #ecfdf5;
-      }
-      .btn-emerald {
-        border-color: rgba(52, 211, 153, 0.55);
-        background: #071b14;
-        color: #6ee7b7;
-      }
-      .btn-emerald:hover {
-        border-color: var(--matrix);
-        background: #0a291f;
         color: #ecfdf5;
       }
       .status-box {
@@ -234,6 +238,16 @@
         color: #fecaca;
       }
       .status-box.visible { display: block; }
+      .steps-box {
+        margin-top: 12px;
+        padding: 10px 12px;
+        background: #070506;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 11.5px;
+        color: #b8aeac;
+        line-height: 1.65;
+      }
+      .steps-box strong { color: #f4f1ee; }
       .manual-details {
         margin-top: 14px;
         border-top: 1px solid var(--border);
@@ -257,7 +271,7 @@
       }
       .preview-wrap {
         min-width: 0;
-        background: #050506;
+        background: #ededf1;
         border: 1px solid var(--border);
         overflow: hidden;
       }
@@ -281,7 +295,7 @@
       }
       #card-preview-root {
         padding: 0;
-        background: #050506;
+        background: #ededf1;
         overflow-x: auto;
       }
       .mode-tabs {
@@ -343,7 +357,7 @@
 
           <div class="field">
             <div class="field-row">
-              <label for="contra-url-input">Contra Checkout Link (paste here)</label>
+              <label for="contra-url-input">1. Paste Contra Checkout Link</label>
               <a class="mini-link" href="https://contra.com" target="_blank" rel="noopener noreferrer">Open Contra ↗</a>
             </div>
             <input
@@ -359,30 +373,33 @@
           </div>
 
           <div class="field">
-            <label for="studio-note-input">Optional Personal Note (leave blank if none)</label>
+            <label for="studio-note-input">Optional Note (leave blank if none)</label>
             <textarea
               id="studio-note-input"
-              placeholder="Example: Pronunciation notes confirmed — ready as soon as escrow clears."
+              placeholder="Optional personal note..."
               maxlength="400"
             ></textarea>
           </div>
 
           <div class="actions">
             <button type="button" class="btn btn-primary" id="copy-and-compose-btn">
-              1. Copy Card &amp; Open Email Draft (Zero Subject Leak)
+              2. Copy Card &amp; Open Email Draft
             </button>
-            <button type="button" class="btn btn-emerald" id="copy-rich-btn">
-              2. Copy Website Card Only (For Ctrl+V)
-            </button>
-            <button type="button" class="btn" id="copy-subject-btn">
-              Copy Email Subject Line
-            </button>
-            <a class="btn" id="mailto-fallback-btn" href="#">
-              Open Pre-Filled Text Draft (Plain / Mobile)
-            </a>
+            <div class="sub-actions">
+              <button type="button" class="btn btn-sub" id="copy-rich-btn">
+                Copy Card Only
+              </button>
+              <a class="btn btn-sub" id="mailto-fallback-btn" href="#">
+                Plain Text (Mobile)
+              </a>
+            </div>
           </div>
 
           <div class="status-box" id="copy-status" role="status" aria-live="polite"></div>
+
+          <div class="steps-box">
+            <strong>How to send:</strong> Paste Contra link above &rarr; click the <strong>Red Button</strong> &rarr; press <strong>Ctrl+V</strong> inside the email body. <em>(If Outlook shows an old saved draft message, press <strong>Ctrl+A</strong> then <strong>Backspace</strong> before pasting.)</em>
+          </div>
 
           <details class="manual-details" id="override-details">
             <summary>Edit Order / Scope Details (Optional)</summary>
