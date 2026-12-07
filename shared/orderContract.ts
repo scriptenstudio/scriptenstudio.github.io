@@ -542,9 +542,6 @@ export function calculateOrderQuote(params: {
       : params.wordCount === Infinity
         ? 25000
         : category.baseWords;
-  const clampedWords = Math.min(25000, Math.max(category.baseWords, Math.round(rawWords)));
-  const billedWords = clampedWords;
-
   const trackCount =
     category.id === 'festivals' ? Math.max(1, Math.min(20, Math.round(params.festivalTrackCount || 1))) : 1;
   const includedTracksCap = audienceTier ? audienceTier.includedTracks : 1;
@@ -554,6 +551,8 @@ export function calculateOrderQuote(params: {
 
   const includedWordsAllowance =
     audienceTier ? audienceTier.includedWords : category.baseWords;
+  const clampedWords = Math.min(25000, Math.max(includedWordsAllowance, Math.round(rawWords)));
+  const billedWords = clampedWords;
 
   const extraWords = Math.max(0, billedWords - includedWordsAllowance);
   let extraWordBlocks = 0;
@@ -704,8 +703,8 @@ export function calculateOrderQuote(params: {
 export function isValidSingleEmail(email: string): boolean {
   const clean = email.trim();
   if (!clean || clean.length > ORDER_INPUT_LIMITS.clientEmail) return false;
-  if (/[\s,;<>()[\]\\]/.test(clean)) return false;
-  return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(clean);
+  if (/[?&=,#\s;<>()[\]\\]/.test(clean) || /\.\./.test(clean)) return false;
+  return /^[A-Za-z0-9.!$%'*+/^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(clean);
 }
 
 export function isValidHttpUrl(raw: string): boolean {
@@ -727,7 +726,7 @@ export function sanitizeSheetCell(input: unknown, maxLen = 1000): string {
     .trim()
     .slice(0, maxLen);
   if (/^[=+\-@\t\r]/.test(str)) {
-    return `'${str}`;
+    return ` ${str}`;
   }
   return str;
 }
@@ -736,17 +735,21 @@ export function clampString(input: unknown, maxLen: number): string {
   return String(input ?? '').replace(/\0/g, '').trim().slice(0, maxLen);
 }
 
+function formatLocalCalendarIso(ms: number): string {
+  const d = new Date(ms);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 export function getMinDeliveryDateIso(
   isExpressRush: boolean,
   refNowMs = Date.now(),
   billedWords = 150
 ): string {
   const daysLead = getRequiredLeadDays(isExpressRush, billedWords);
-  const d = new Date(refNowMs + daysLead * 86_400_000);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
+  return formatLocalCalendarIso(refNowMs + daysLead * 86_400_000);
 }
 
 export function isValidDeliveryDateIso(
@@ -770,11 +773,14 @@ export function isValidDeliveryDateIso(
   ) {
     return false;
   }
-  const adjustedNow = refNowMs - serverTzAllowanceHours * 3_600_000;
   const daysLead = getRequiredLeadDays(isExpressRush, billedWords);
-  const minDate = new Date(adjustedNow + daysLead * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
+  const targetMs = refNowMs - serverTzAllowanceHours * 3_600_000 + daysLead * 86_400_000;
+  // On browser calls (serverTzAllowanceHours === 0), match the local calendar minimum shown in the <input min> picker;
+  // on edge server calls (serverTzAllowanceHours > 0), use UTC minus max-West TZ allowance cleanly.
+  const minDate =
+    serverTzAllowanceHours === 0
+      ? formatLocalCalendarIso(targetMs)
+      : new Date(targetMs).toISOString().slice(0, 10);
   return clean >= minDate && clean <= '2035-12-31';
 }
 

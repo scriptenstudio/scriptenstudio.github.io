@@ -23,4 +23,3 @@ User-agent: Google-Extended
 Allow: /
 
 Sitemap: https://scripten.agency/sitemap.xml
-LLMs-Txt: https://scripten.agency/llms.txt

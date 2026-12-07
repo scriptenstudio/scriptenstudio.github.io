@@ -78,7 +78,7 @@ const WINANSI_FALLBACK_MAP: Record<string, string> = {
 };
 
 const EMOJI_AND_INVISIBLE_RE =
-  /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\uFE0E\uFE0F\u200D]/gu;
+  /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\uFE0E\uFE0F\u200D\u20E3]/gu;
 
 function sanitizePdfText(
   input: string,
@@ -90,18 +90,23 @@ function sanitizePdfText(
 
   if (unicodeReady && supportedCodePoints) {
     let checked = '';
+    let inUnsupportedRun = false;
     for (const ch of out) {
       const cp = ch.codePointAt(0) ?? 0;
       if (ch === '\n' || ch === ' ' || supportedCodePoints.has(cp)) {
         checked += ch;
+        inUnsupportedRun = false;
       } else if (WINANSI_FALLBACK_MAP[ch]) {
         checked += WINANSI_FALLBACK_MAP[ch];
+        inUnsupportedRun = false;
       } else {
         const folded = ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
-        if (folded && /^[\x20-\x7E]$/.test(folded)) {
+        if (folded && /^[\x20-\x7E]+$/.test(folded)) {
           checked += folded;
-        } else {
-          checked += '?';
+          inUnsupportedRun = false;
+        } else if (!inUnsupportedRun) {
+          checked += '[non-Latin]';
+          inUnsupportedRun = true;
         }
       }
     }
@@ -148,7 +153,12 @@ function wrapText(
 
   for (const p of paragraphs) {
     const trimmed = p.trim();
-    if (!trimmed) continue;
+    if (!trimmed) {
+      if (lines.length > 0 && lines[lines.length - 1] !== '') {
+        lines.push('');
+      }
+      continue;
+    }
     const words = trimmed.split(/\s+/);
     let current = '';
 
@@ -441,6 +451,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     payload.quote.addonsSelected.some((a) => a.label.includes('Priority Rush'));
   const turnaroundShort = isExpress ? '24h Priority Rush' : payload.quote.standardTurnaroundLabel;
   const dueDisplay = payload.deliveryDate.trim() || turnaroundShort;
+  const displayBilledWords = Math.max(payload.quote.billedWords, payload.quote.includedWordsAllowance);
 
   const rightRows: { text: string; bold?: boolean; color?: ReturnType<typeof rgb> }[] = [
     { text: `Project: ${safeProject}`, bold: true },
@@ -449,7 +460,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
         payload.quote.audienceTier
           ? ` (${payload.quote.audienceTier.label.split('—')[0].trim()})`
           : ''
-      } · Up to ${payload.quote.billedWords} words${
+      } · Up to ${displayBilledWords} words${
         payload.quote.category.id === 'festivals'
           ? ` (${payload.quote.festivalTrackCount} tracks)`
           : ''
@@ -457,16 +468,16 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     },
     { text: `Accent & Tone: Neutral English · ${payload.toneLabel}` },
     { text: `Format: ${payload.formatLabel}` },
-    { text: `Due: ${dueDisplay}${payload.deliveryDate.trim() ? ` (${turnaroundShort})` : ''}`, bold: true, color: colCrimson },
+    { text: `Due: ${dueDisplay}${payload.deliveryDate.trim() ? ` · ${turnaroundShort}` : ''}`, bold: true, color: colCrimson },
   ];
 
   const buildWrappedCardLines = (rows: typeof leftRows, textWidth: number) => {
     const out: { text: string; bold: boolean; color: ReturnType<typeof rgb> }[] = [];
     for (const r of rows) {
       const f = r.bold ? fontBold : fontReg;
-      const wrapped = wrapText(r.text, textWidth, f, 7.6, unicodeReady, supportedCodePoints).slice(0, 4);
+      const wrapped = wrapText(r.text, textWidth, f, 7.6, unicodeReady, supportedCodePoints).slice(0, 6);
       for (const ln of wrapped) {
-        out.push({ text: ln, bold: Boolean(r.bold), color: r.color ?? colTextDark });
+        if (ln) out.push({ text: ln, bold: Boolean(r.bold), color: r.color ?? colTextDark });
       }
     }
     return out;
@@ -754,7 +765,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     wrappedBriefLines.push(...wrapText(`• ${b}`, CONTENT_W - 14, fontReg, 7.1, unicodeReady, supportedCodePoints));
   }
 
-  if (y < BOTTOM_SAFE + 42) {
+  if (y < BOTTOM_SAFE + 48) {
     y = addContinuationPage('PRODUCTION POLICY & TERMS');
   }
 
@@ -768,6 +779,10 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   y -= 12;
 
   for (const ln of wrappedLegalLines) {
+    if (!ln) {
+      y -= 4.5;
+      continue;
+    }
     if (y < BOTTOM_SAFE + 14) {
       y = addContinuationPage('PRODUCTION POLICY (CONTINUED)');
       drawTextSafe(page, 'PRODUCTION POLICY (CONTINUED)', {
@@ -785,7 +800,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
 
   y -= 8;
 
-  if (y < BOTTOM_SAFE + 28) {
+  if (y < BOTTOM_SAFE + 42) {
     y = addContinuationPage('PRODUCTION BRIEF & SCRIPT');
   }
   drawTextSafe(page, 'PRODUCTION BRIEF & FULL SCRIPT', {
@@ -798,6 +813,10 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   y -= 12;
 
   for (const ln of wrappedBriefLines) {
+    if (!ln) {
+      y -= 4.5;
+      continue;
+    }
     if (y < BOTTOM_SAFE + 14) {
       y = addContinuationPage('PRODUCTION BRIEF & SCRIPT (CONTINUED)');
       drawTextSafe(page, 'PRODUCTION BRIEF (CONTINUED)', {
@@ -819,7 +838,8 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
     y = addContinuationPage('AUTHORIZED SIGNATURES');
   }
 
-  const sigTopY = Math.min(y - 10, 128);
+  // Keep signatures bottom-anchored on single-page documents, or cleanly spaced on continuation pages (zero 650pt empty gap)
+  const sigTopY = pages.length === 1 ? Math.min(y - 10, 128) : y - 22;
   page.drawLine({
     start: { x: MARGIN_X, y: sigTopY },
     end: { x: RIGHT_EDGE, y: sigTopY },
@@ -836,11 +856,12 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
   if (clientPngBytes) {
     try {
       const sigImg = await doc.embedPng(clientPngBytes);
+      const dims = sigImg.scaleToFit(170, 48);
       page.drawImage(sigImg, {
         x: clientSigX + 4,
         y: sigRuleY + 4,
-        width: 170,
-        height: 47.8,
+        width: dims.width,
+        height: dims.height,
       });
     } catch {
       drawTextSafe(page, `/s/ ${truncateToWidth(safeClient, 195, fontBold, 13)}`, {

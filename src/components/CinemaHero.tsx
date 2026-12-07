@@ -127,12 +127,12 @@ export function CinemaHero({ onPlayFeatured, isModalOpen }: CinemaHeroProps) {
               <div
                 id="hero-logo-slot-mobile"
                 aria-hidden="true"
-                className="h-[146px] w-[93px] sm:h-[220px] sm:w-[140px]"
+                className="h-[118px] w-[76px] sm:h-[180px] sm:w-[115px]"
               />
             </div>
           </div>
 
-          <p className="mt-4 max-w-xl text-xs leading-relaxed text-[#B8AEAC] sm:mt-5 sm:text-base">
+          <p className="mt-5 max-w-xl text-xs leading-relaxed text-[#B8AEAC] sm:mt-5 sm:text-base">
             Isolated studio voice tracks recorded in Neutral / Transatlantic English and mastered in
             Adobe Audition (48kHz / 24-bit WAV &amp; MP3). Delivered pure voice-only — zero baked-in
             music or sound effects, ready for your editor or live stage PA.

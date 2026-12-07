@@ -65,8 +65,8 @@
   function sanitizeSingleEmail(raw) {
     if (typeof raw !== 'string') return '';
     var s = raw.trim();
-    if (!s || s.length > 160 || /[?&=,\s<>()[\]\\;]/.test(s)) return '';
-    return /^[A-Za-z0-9.!#$%&'*+/^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(s) ? s : '';
+    if (!s || s.length > 160 || /[?&=,#\s;<>()[\]\\]/.test(s) || /\.\./.test(s)) return '';
+    return /^[A-Za-z0-9.!$%'*+/^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(s) ? s : '';
   }
 
   function parseSafeOrder(decoded) {
@@ -263,7 +263,10 @@
         escapeHtml(order.n) +
         ', thank you for sending over your brief (' +
         escapeHtml(order.id) +
-        '). Before I roll in the booth, please confirm the note below so your master files hit the exact mark.'
+        '). ' +
+        (note
+          ? 'Before I roll in the booth, please confirm the note below so your master files hit the exact mark.'
+          : 'Before I roll in the booth, please confirm your pronunciation notes and brief timing so your master files hit the exact mark.')
       : 'Hi ' +
         escapeHtml(order.n) +
         ', I have reviewed your script &amp; scheduling cues — your recording slot is locked for target delivery on <strong style="color:#111115;">' +
@@ -304,6 +307,7 @@
       '<tr><td height="8" bgcolor="#ffffff" style="background-color:#ffffff;height:8px;line-height:8px;font-size:1px;">&nbsp;</td></tr>';
 
     return (
+      '<style>a[x-apple-data-detectors],.ii a[href]{color:inherit !important;text-decoration:none !important;}</style>' +
       '<table width="100%" bgcolor="#ededf1" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:#ededf1;border-collapse:collapse;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#111115;">' +
       '<tr>' +
       '<td align="center" bgcolor="#ededf1" style="background-color:#ededf1;padding:24px 12px;">' +
@@ -321,7 +325,14 @@
       '</td>' +
       '<td bgcolor="#ffffff" style="background-color:#ffffff;vertical-align:middle;color:#111115;">' +
       '<div style="color:#111115;font-size:14.5px;font-weight:700;letter-spacing:0.6px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
-      '<div style="color:#c41414;font-size:9.5px;font-weight:600;letter-spacing:0.6px;margin-top:2px;">scripten@outlook.be &nbsp;&middot;&nbsp; contra.com/scripten</div>' +
+      '<div style="color:#71717a;font-size:9.5px;font-weight:600;letter-spacing:0.4px;margin-top:2px;">' +
+      '<span style="display:inline-block;white-space:nowrap;"><a href="mailto:' +
+      STUDIO_EMAIL +
+      '" style="color:#52525b !important;text-decoration:none;">' +
+      STUDIO_EMAIL +
+      '</a> &middot;</span> <span style="display:inline-block;white-space:nowrap;"><a href="' +
+      CONTRA_PROFILE +
+      '" style="color:#c41414 !important;text-decoration:none;">contra.com/scripten</a></span></div>' +
       '</td>' +
       '</tr></table>' +
       '</td>' +
@@ -330,7 +341,7 @@
       '<td bgcolor="#c41414" style="background-color:#c41414;padding:4px 9px;border-radius:2px;">' +
       '<a href="' +
       escapeHtml(ctaUrl) +
-      '" style="color:#ffffff;text-decoration:none;font-size:10px;font-weight:700;letter-spacing:0.8px;white-space:nowrap;">' +
+      '" style="color:#ffffff !important;text-decoration:none;font-size:10px;font-weight:700;letter-spacing:0.8px;white-space:nowrap;">' +
       escapeHtml(order.id) +
       '</a>' +
       '</td></tr></table>' +
@@ -382,10 +393,10 @@
       '<td bgcolor="#ffffff" align="center" style="background-color:#ffffff;padding:2px 24px 20px 24px;text-align:center;">' +
       '<table cellspacing="0" cellpadding="0" border="0" bgcolor="#c41414" style="margin:0 auto;background-color:#c41414;border-collapse:collapse;">' +
       '<tr>' +
-      '<td align="center" bgcolor="#c41414" style="background-color:#c41414;border:1px solid #991b1b;border-radius:2px;">' +
+      '<td align="center" bgcolor="#c41414" style="background-color:#c41414;padding:13px 28px;border:1px solid #991b1b;border-radius:2px;">' +
       '<a href="' +
       escapeHtml(ctaUrl) +
-      '" style="display:inline-block;padding:13px 28px;color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:1.1px;">' +
+      '" style="display:inline-block;color:#ffffff !important;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:1.1px;">' +
       ctaLabel +
       '</a>' +
       '</td>' +
@@ -442,14 +453,16 @@
       '<td bgcolor="#f4f4f6" style="background-color:#f4f4f6;border-top:1px solid #e4e4ec;padding:16px 24px;text-align:center;color:#52525b;font-size:11px;line-height:1.55;">' +
       'Vellex &middot; Scripten Studio &nbsp;&middot;&nbsp; <a href="mailto:' +
       STUDIO_EMAIL +
-      '" style="color:#c41414;font-weight:600;text-decoration:none;">' +
+      '" style="color:#c41414 !important;font-weight:600;text-decoration:none;">' +
       STUDIO_EMAIL +
       '</a><br>' +
       '<a href="' +
       escapeHtml(PUBLIC_ORIGIN) +
-      '" style="color:#111115;font-weight:600;text-decoration:none;">' +
+      '" style="color:#111115 !important;font-weight:600;text-decoration:none;">' +
       escapeHtml(PUBLIC_ORIGIN.replace(/^https?:\/\//, '')) +
-      '</a> &nbsp;&middot;&nbsp; Contra: contra.com/scripten' +
+      '</a> &nbsp;&middot;&nbsp; <a href="' +
+      CONTRA_PROFILE +
+      '" style="color:#52525b !important;font-weight:600;text-decoration:none;">contra.com/scripten</a>' +
       '</td>' +
       '</tr>' +
       '</table>' +
@@ -520,6 +533,9 @@
       hostDiv.style.position = 'fixed';
       hostDiv.style.left = '-9999px';
       hostDiv.style.top = '0';
+      hostDiv.style.backgroundColor = '#ffffff';
+      hostDiv.style.color = '#111115';
+      hostDiv.style.lineHeight = '1.5';
       hostDiv.innerHTML = htmlPayload;
       document.body.appendChild(hostDiv);
 
@@ -600,6 +616,43 @@
       ovEmail.value = state.order.e;
       ovProject.value = state.order.t;
       ovDue.value = state.order.due;
+
+      try {
+        var savedRaw = window.sessionStorage.getItem('scripten_reply_draft_' + state.order.id);
+        if (savedRaw) {
+          var saved = JSON.parse(savedRaw);
+          if (saved && typeof saved === 'object') {
+            if (typeof saved.contraUrl === 'string' && !state.contraUrl) {
+              state.contraUrl = saved.contraUrl;
+              contraInput.value = saved.contraUrl;
+            }
+            if (typeof saved.note === 'string' && !state.note) {
+              state.note = saved.note;
+              noteInput.value = saved.note;
+            }
+            if (saved.mode === 'followup' && state.mode !== 'followup') {
+              state.mode = 'followup';
+              modeFollowupBtn.classList.add('active');
+              modeFollowupBtn.setAttribute('aria-selected', 'true');
+              modeCheckoutBtn.classList.remove('active');
+              modeCheckoutBtn.setAttribute('aria-selected', 'false');
+            }
+          }
+        }
+      } catch (_ignoreDraftErr) {}
+    }
+
+    function persistDraftState() {
+      try {
+        window.sessionStorage.setItem(
+          'scripten_reply_draft_' + state.order.id,
+          JSON.stringify({
+            contraUrl: state.contraUrl,
+            note: state.note,
+            mode: state.mode,
+          })
+        );
+      } catch (_ignoreSaveErr) {}
     }
 
     syncFromUrl();
@@ -672,6 +725,7 @@
       modeCheckoutBtn.setAttribute('aria-selected', 'true');
       modeFollowupBtn.classList.remove('active');
       modeFollowupBtn.setAttribute('aria-selected', 'false');
+      persistDraftState();
       render();
     });
 
@@ -681,21 +735,30 @@
       modeFollowupBtn.setAttribute('aria-selected', 'true');
       modeCheckoutBtn.classList.remove('active');
       modeCheckoutBtn.setAttribute('aria-selected', 'false');
+      persistDraftState();
       render();
     });
 
     contraInput.addEventListener('input', function () {
       state.contraUrl = contraInput.value;
+      persistDraftState();
       render();
     });
 
     noteInput.addEventListener('input', function () {
       state.note = noteInput.value;
+      persistDraftState();
       render();
     });
 
     ovId.addEventListener('input', function () {
-      state.order.id = safeStr(ovId.value, DEFAULT_ORDER.id, 40);
+      state.order.id = ovId.value.replace(/[\0\r\n]/g, ' ').slice(0, 40) || DEFAULT_ORDER.id;
+      render();
+    });
+    ovId.addEventListener('blur', function () {
+      var clean = safeStr(ovId.value, DEFAULT_ORDER.id, 40);
+      ovId.value = clean;
+      state.order.id = clean;
       render();
     });
     ovTotal.addEventListener('input', function () {
@@ -703,7 +766,13 @@
       render();
     });
     ovName.addEventListener('input', function () {
-      state.order.n = safeStr(ovName.value, DEFAULT_ORDER.n, 80);
+      state.order.n = ovName.value.replace(/[\0\r\n]/g, ' ').slice(0, 80) || DEFAULT_ORDER.n;
+      render();
+    });
+    ovName.addEventListener('blur', function () {
+      var clean = safeStr(ovName.value, DEFAULT_ORDER.n, 80);
+      ovName.value = clean;
+      state.order.n = clean;
       render();
     });
     ovEmail.addEventListener('input', function () {
@@ -711,27 +780,47 @@
       render();
     });
     ovProject.addEventListener('input', function () {
-      state.order.t = safeStr(ovProject.value, DEFAULT_ORDER.t, 100);
+      state.order.t = ovProject.value.replace(/[\0\r\n]/g, ' ').slice(0, 100) || DEFAULT_ORDER.t;
+      render();
+    });
+    ovProject.addEventListener('blur', function () {
+      var clean = safeStr(ovProject.value, DEFAULT_ORDER.t, 100);
+      ovProject.value = clean;
+      state.order.t = clean;
       render();
     });
     ovDue.addEventListener('input', function () {
-      state.order.due = safeStr(ovDue.value, DEFAULT_ORDER.due, 24);
+      state.order.due = ovDue.value.replace(/[\0\r\n]/g, ' ').slice(0, 24) || DEFAULT_ORDER.due;
       render();
+    });
+    ovDue.addEventListener('blur', function () {
+      var clean = safeStr(ovDue.value, DEFAULT_ORDER.due, 24);
+      ovDue.value = clean;
+      state.order.due = clean;
+      render();
+    });
+
+    mailtoBtn.addEventListener('click', function (e) {
+      if (!validateBeforeCopy()) {
+        e.preventDefault();
+      }
     });
 
     copyComposeBtn.addEventListener('click', function () {
       if (!validateBeforeCopy()) return;
       var targetEmail = getSafeTargetEmail();
       var subject = buildSubject(state);
+      var mailtoDraftUrl = 'mailto:' + targetEmail + '?subject=' + encodeURIComponent(subject);
       copyCardToClipboard(
         state,
         function () {
+          persistDraftState();
           copyComposeBtn.classList.add('copied');
           copyComposeBtn.textContent = 'Copied! Opening Email Draft — Press Ctrl+V';
           showStatus(
             'Card copied! When Outlook opens: press Ctrl+V in the email box (if old text is inside, press Ctrl+A then Backspace first, then Ctrl+V).'
           );
-          window.location.href = 'mailto:' + targetEmail + '?subject=' + encodeURIComponent(subject);
+          window.location.href = mailtoDraftUrl;
           window.setTimeout(function () {
             copyComposeBtn.classList.remove('copied');
             copyComposeBtn.textContent = '2. Copy Card & Open Email Draft';
@@ -765,6 +854,10 @@
     });
 
     window.addEventListener('hashchange', function () {
+      state.contraUrl = '';
+      state.note = '';
+      contraInput.value = '';
+      noteInput.value = '';
       syncFromUrl();
       render();
     });

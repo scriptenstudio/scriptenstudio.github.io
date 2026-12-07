@@ -137,6 +137,7 @@ export function CinemaVideoModal({
   const exitStartedAtRef = useRef(0);
   const kickFnRef = useRef<() => void>(() => {});
   const lastTimeTextRef = useRef('');
+  const ytFallbackRef = useRef(false);
 
   const isOpen = Boolean(reel);
   const skipStageSvgFilter = isTouchOrWebKitDevice();
@@ -152,11 +153,17 @@ export function CinemaVideoModal({
     setExiting(false);
     setMediaError(null);
     setYtFallbackControls(false);
+    ytFallbackRef.current = false;
     setScrubPct(0);
     setIntroLoop(true);
     setIsPlaying(false);
     setIsMuted(false);
     if (scrubFillRef.current) scrubFillRef.current.style.transform = 'scaleX(0)';
+    lastTimeTextRef.current = '';
+    if (timeLabelRef.current && reel) {
+      const introMeta = reel.kind === 'youtube' ? YOUTUBE_INTRO_META[reel.id] : undefined;
+      timeLabelRef.current.textContent = `00:00 / ${introMeta ? fmtTime(introMeta.endSec) : reel.durationLabel}`;
+    }
     if (exitTimerRef.current !== null) {
       window.clearTimeout(exitTimerRef.current);
       exitTimerRef.current = null;
@@ -215,7 +222,21 @@ export function CinemaVideoModal({
     }
     if (active.kind === 'youtube') {
       const p = ytPlayerRef.current;
-      if (!p) return;
+      if (!p) {
+        // If YouTube IFrame API is still initializing/stalled when tapped, expose native embed controls immediately
+        const frame = ytHostRef.current?.querySelector('iframe');
+        const meta = YOUTUBE_INTRO_META[active.id];
+        if (frame && active.youtubeId) {
+          const orig =
+            typeof window !== 'undefined' && window.location.protocol.startsWith('http')
+              ? `&origin=${encodeURIComponent(window.location.origin)}`
+              : '';
+          frame.src = `https://www.youtube-nocookie.com/embed/${active.youtubeId}?autoplay=1&controls=1&modestbranding=1&start=${meta?.startSec ?? 0}&rel=0&playsinline=1${orig}`;
+          ytFallbackRef.current = true;
+          setYtFallbackControls(true);
+        }
+        return;
+      }
       try {
         if (p.getPlayerState() === 1) {
           p.pauseVideo();
@@ -377,9 +398,9 @@ export function CinemaVideoModal({
       }
     };
 
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
       document.body.style.overflow = prevBodyOverflow;
       document.documentElement.style.overflow = prevHtmlOverflow;
     };
@@ -442,7 +463,7 @@ export function CinemaVideoModal({
 
     void loadYouTubeIframeApi()
       .then((YT) => {
-        if (cancelled) return;
+        if (cancelled || ytFallbackRef.current) return;
         const player = new YT.Player(iframe, {
           events: {
             onReady: (e) => {
@@ -617,7 +638,8 @@ export function CinemaVideoModal({
     if (!isOpen) return;
 
     const motionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let reduced = motionMq.matches || isTouchOrWebKitDevice();
+    let reduced = motionMq.matches;
+    const useSvgWaves = !isTouchOrWebKitDevice();
 
     let raf = 0;
     let lastMs = performance.now();
@@ -633,6 +655,8 @@ export function CinemaVideoModal({
     let prevGeomKey = '';
     let prevStageTf = '';
     let prevBlurVal = '';
+    let prevScrimBlur = '';
+    let settledIdleFrames = 0;
 
     const applyStageOptics = (
       t: number,
@@ -644,6 +668,7 @@ export function CinemaVideoModal({
     ) => {
       const stage = stageRef.current;
       const emb = emblemRef?.current ?? null;
+      const scrim = scrimRef.current;
       if (!stage) return;
       if (reduced) {
         stage.style.filter = '';
@@ -655,94 +680,113 @@ export function CinemaVideoModal({
         return;
       }
 
-      if (stage.style.filter !== 'url(#gta-drunk-waves)') {
-        stage.style.filter = 'url(#gta-drunk-waves)';
-      }
-
-      const vw = window.innerWidth || 1280;
-      const vh = window.innerHeight || 800;
-      const sy = window.scrollY;
-      const pad = 64;
-      const fw = vw + pad * 2;
-      const fh = vh + pad * 2;
-      const fieldSide = Math.max(fw, fh) * 1.5;
-      const geomKey = `${fw}|${fh}|${Math.round(sy)}`;
-
-      if (geomKey !== prevGeomKey) {
-        prevGeomKey = geomKey;
-        const fieldSideStr = fieldSide.toFixed(1);
-        if (svgFilterRef.current) {
-          svgFilterRef.current.setAttribute('x', String(-pad));
-          svgFilterRef.current.setAttribute('y', String(Math.round(sy - pad)));
-          svgFilterRef.current.setAttribute('width', String(fw));
-          svgFilterRef.current.setAttribute('height', String(fh));
-        }
-        if (embFilterRef.current) {
-          embFilterRef.current.setAttribute('x', String(-pad));
-          embFilterRef.current.setAttribute('y', String(-pad));
-          embFilterRef.current.setAttribute('width', String(fw));
-          embFilterRef.current.setAttribute('height', String(fh));
-        }
-        if (svgWaveImgRef.current) {
-          svgWaveImgRef.current.setAttribute('width', fieldSideStr);
-          svgWaveImgRef.current.setAttribute('height', fieldSideStr);
-        }
-        if (embWaveImgRef.current) {
-          embWaveImgRef.current.setAttribute('width', fieldSideStr);
-          embWaveImgRef.current.setAttribute('height', fieldSideStr);
-        }
-        stage.style.transformOrigin = `50% ${Math.round(sy + vh * 0.5)}px`;
-      }
-
-      // Aperiodic Golden-Angle directional scatter whenever a spoken syllable hits!
-      const now = performance.now();
-      if (flux > 0.14 && now - lastImpulseMs > 170) {
-        lastImpulseMs = now;
-        wordAngle = (wordAngle + 2.39996 + (Math.random() - 0.5) * 0.95) % (Math.PI * 2);
-        seedPhase += 1.61803 + Math.random() * 0.7;
-      }
-
-      const velMag = 0.25 + energy * 3.8 + flux * 2.6;
-      wanderX = (wanderX + Math.cos(wordAngle) * dt * velMag) % (Math.PI * 2);
-      wanderY = (wanderY + Math.sin(wordAngle * 1.17) * dt * velMag) % (Math.PI * 2);
-
-      const amp = (fieldSide - Math.max(fw, fh)) * 0.4;
-      const waveOffX = Math.sin(wanderX + Math.sin(t * 0.7) * 0.4) * amp;
-      const waveOffY = Math.cos(wanderY + Math.cos(t * 0.53) * 0.4) * amp;
-
-      if (svgWaveImgRef.current) {
-        const cx = vw * 0.5 + waveOffX;
-        const cy = sy + vh * 0.5 + waveOffY;
-        svgWaveImgRef.current.setAttribute('x', (cx - fieldSide * 0.5).toFixed(1));
-        svgWaveImgRef.current.setAttribute('y', (cy - fieldSide * 0.5).toFixed(1));
-      }
-
-      if (embWaveImgRef.current) {
-        const cx = vw * 0.5 + waveOffX;
-        const cy = vh * 0.5 + waveOffY;
-        embWaveImgRef.current.setAttribute('x', (cx - fieldSide * 0.5).toFixed(1));
-        embWaveImgRef.current.setAttribute('y', (cy - fieldSide * 0.5).toFixed(1));
-      }
-
       const activeEnergy = energy * exitBlend;
       const activeBass = bass * exitBlend;
       const activeFlux = flux * exitBlend;
 
-      // Rich glass/water blur quality (5px calm glass -> 10px fluid wave blur when speaking)
-      const blurStd = (4.8 + activeEnergy * 4.6 + activeBass * 2.4) * exitBlend;
-      const dispScale = (1.5 + activeEnergy * 38.0 + activeBass * 22.0 + activeFlux * 16.0) * exitBlend;
-      const blurStr = blurStd.toFixed(1);
+      // Ambient + speech-driven drunk glass optics visible immediately on open and intensifying on speech
+      const blurStd = (6.0 + activeEnergy * 5.2 + activeBass * 2.8) * exitBlend;
+      const dispScale = (6.5 + activeEnergy * 44.0 + activeBass * 24.0 + activeFlux * 18.0) * exitBlend;
 
-      if (blurStr !== prevBlurVal) {
-        prevBlurVal = blurStr;
-        svgBlurRef.current?.setAttribute('stdDeviation', blurStr);
-        embBlurRef.current?.setAttribute('stdDeviation', blurStr);
+      if (useSvgWaves) {
+        if (stage.style.filter !== 'url(#gta-drunk-waves)') {
+          stage.style.filter = 'url(#gta-drunk-waves)';
+        }
+
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 800;
+        const sy = window.scrollY;
+        const pad = 64;
+        const fw = vw + pad * 2;
+        const fh = vh + pad * 2;
+        const fieldSide = Math.max(fw, fh) * 1.5;
+        const geomKey = `${fw}|${fh}|${Math.round(sy)}`;
+
+        if (geomKey !== prevGeomKey) {
+          prevGeomKey = geomKey;
+          const fieldSideStr = fieldSide.toFixed(1);
+          if (svgFilterRef.current) {
+            svgFilterRef.current.setAttribute('x', String(-pad));
+            svgFilterRef.current.setAttribute('y', String(Math.round(sy - pad)));
+            svgFilterRef.current.setAttribute('width', String(fw));
+            svgFilterRef.current.setAttribute('height', String(fh));
+          }
+          if (embFilterRef.current) {
+            embFilterRef.current.setAttribute('x', String(-pad));
+            embFilterRef.current.setAttribute('y', String(-pad));
+            embFilterRef.current.setAttribute('width', String(fw));
+            embFilterRef.current.setAttribute('height', String(fh));
+          }
+          if (svgWaveImgRef.current) {
+            svgWaveImgRef.current.setAttribute('width', fieldSideStr);
+            svgWaveImgRef.current.setAttribute('height', fieldSideStr);
+          }
+          if (embWaveImgRef.current) {
+            embWaveImgRef.current.setAttribute('width', fieldSideStr);
+            embWaveImgRef.current.setAttribute('height', fieldSideStr);
+          }
+          stage.style.transformOrigin = `50% ${Math.round(sy + vh * 0.5)}px`;
+        }
+
+        const now = performance.now();
+        if (flux > 0.14 && now - lastImpulseMs > 170) {
+          lastImpulseMs = now;
+          wordAngle = (wordAngle + 2.39996 + (Math.random() - 0.5) * 0.95) % (Math.PI * 2);
+          seedPhase += 1.61803 + Math.random() * 0.7;
+        }
+
+        const velMag = 0.42 + energy * 3.8 + flux * 2.6;
+        wanderX = (wanderX + Math.cos(wordAngle) * dt * velMag) % (Math.PI * 2);
+        wanderY = (wanderY + Math.sin(wordAngle * 1.17) * dt * velMag) % (Math.PI * 2);
+
+        const amp = (fieldSide - Math.max(fw, fh)) * 0.4;
+        const waveOffX = Math.sin(wanderX + Math.sin(t * 0.7) * 0.4) * amp;
+        const waveOffY = Math.cos(wanderY + Math.cos(t * 0.53) * 0.4) * amp;
+
+        if (svgWaveImgRef.current) {
+          const cx = vw * 0.5 + waveOffX;
+          const cy = sy + vh * 0.5 + waveOffY;
+          svgWaveImgRef.current.setAttribute('x', (cx - fieldSide * 0.5).toFixed(1));
+          svgWaveImgRef.current.setAttribute('y', (cy - fieldSide * 0.5).toFixed(1));
+        }
+
+        if (embWaveImgRef.current) {
+          const cx = vw * 0.5 + waveOffX;
+          const cy = vh * 0.5 + waveOffY;
+          embWaveImgRef.current.setAttribute('x', (cx - fieldSide * 0.5).toFixed(1));
+          embWaveImgRef.current.setAttribute('y', (cy - fieldSide * 0.5).toFixed(1));
+        }
+
+        const blurStr = blurStd.toFixed(1);
+        if (blurStr !== prevBlurVal) {
+          prevBlurVal = blurStr;
+          svgBlurRef.current?.setAttribute('stdDeviation', blurStr);
+          embBlurRef.current?.setAttribute('stdDeviation', blurStr);
+        }
+        svgDispRef.current?.setAttribute('scale', dispScale.toFixed(1));
+        embDispRef.current?.setAttribute('scale', (dispScale * 0.85).toFixed(1));
+      } else {
+        // Touch / Safari / WebKit: GPU-composited drunk blur + liquid stage sway (120 FPS, never crashes WebKit)
+        const vh = window.innerHeight || 800;
+        const sy = window.scrollY;
+        const gk = `${vh}|${Math.round(sy)}`;
+        if (gk !== prevGeomKey) {
+          prevGeomKey = gk;
+          stage.style.transformOrigin = `50% ${Math.round(sy + vh * 0.5)}px`;
+        }
+        if (scrim) {
+          const scrimBlurPx = (8.0 + activeEnergy * 5.0 + activeBass * 3.0) * exitBlend;
+          const blurCss = `blur(${scrimBlurPx.toFixed(1)}px)`;
+          if (blurCss !== prevScrimBlur) {
+            prevScrimBlur = blurCss;
+            scrim.style.backdropFilter = blurCss;
+            scrim.style.setProperty('-webkit-backdrop-filter', blurCss);
+          }
+        }
       }
-      svgDispRef.current?.setAttribute('scale', dispScale.toFixed(1));
-      embDispRef.current?.setAttribute('scale', (dispScale * 0.85).toFixed(1));
 
       if (emb) {
-        if (blurStd > 0.08) {
+        if (useSvgWaves && blurStd > 0.08) {
           if (emb.style.filter !== 'url(#gta-drunk-waves-fixed)') {
             emb.style.filter = 'url(#gta-drunk-waves-fixed)';
           }
@@ -752,16 +796,9 @@ export function CinemaVideoModal({
         emb.style.opacity = exitBlend < 0.99 ? String(0.76 + 0.24 * (1 - exitBlend)) : '0.76';
       }
 
-      const activeMotion = activeEnergy > 0.005 || activeBass > 0.005;
-      const tgtSway = activeMotion
-        ? Math.sin(t * 1.85 + seedPhase * 0.3) * (0.2 + activeBass * 1.05) * exitBlend
-        : 0;
-      const tgtSkew = activeMotion
-        ? Math.cos(t * 2.45 + wordAngle) * (0.22 + activeEnergy * 1.35) * exitBlend
-        : 0;
-      const tgtScale = activeMotion
-        ? 1 + (0.014 + activeBass * 0.022 + activeEnergy * 0.012) * exitBlend
-        : 1;
+      const tgtSway = Math.sin(t * 1.45 + seedPhase * 0.3) * (0.28 + activeBass * 1.15) * exitBlend;
+      const tgtSkew = Math.cos(t * 1.9 + wordAngle) * (0.3 + activeEnergy * 1.35) * exitBlend;
+      const tgtScale = 1 + (0.018 + activeBass * 0.024 + activeEnergy * 0.012) * exitBlend;
 
       const damp = exitingRef.current ? 0.25 : 0.12;
       curSway += (tgtSway - curSway) * damp;
@@ -814,8 +851,31 @@ export function CinemaVideoModal({
         : 1;
 
       if (reduced) {
+        const vid = videoRef.current;
+        const activeReel = reelRef.current;
+        if (activeReel?.kind === 'youtube') {
+          const meta = YOUTUBE_INTRO_META[activeReel.id];
+          const player = ytPlayerRef.current;
+          if (player && nowMs - ytLastPollRef.current > 200) {
+            ytLastPollRef.current = nowMs;
+            try {
+              const pTime = player.getCurrentTime();
+              if (player.getPlayerState() === 1 && meta && introLoopRef.current && pTime >= meta.endSec) {
+                player.seekTo(meta.startSec, true);
+              }
+              const total =
+                introLoopRef.current && meta ? meta.endSec : Math.max(meta?.endSec ?? 0, player.getDuration() || 0);
+              syncTimelineUi(pTime, total);
+            } catch {}
+          }
+        } else if (vid) {
+          syncTimelineUi(vid.currentTime || 0, vid.duration || 0);
+        }
         speechBus.reset();
         applyStageOptics(t, dt, 0, 0, 0, exitBlend);
+        if (!exitingRef.current && (ytPlayingRef.current || (vid && !vid.paused && !vid.ended))) {
+          raf = requestAnimationFrame(tick);
+        }
         return;
       }
 
@@ -896,23 +956,30 @@ export function CinemaVideoModal({
         speechBus.decayToCalm();
       }
 
-      const { energy, bass, flux, speaking } = speechBus.read();
+      const { energy, bass, flux } = speechBus.read();
       applyStageOptics(t, dt, energy, bass, flux, exitBlend);
 
-      const settling =
-        Math.abs(curSway) > 0.002 || Math.abs(curSkew) > 0.002 || Math.abs(curScale - 1) > 0.0005;
+      const isActivelyAnimating =
+        ytPlayingRef.current || (Boolean(vid && !vid.paused && !vid.ended)) || energy > 0.002;
+      if (isActivelyAnimating) {
+        settledIdleFrames = 0;
+      } else {
+        settledIdleFrames += 1;
+      }
 
-      if (
-        (exitingRef.current && exitBlend > 0.01) ||
-        (!exitingRef.current &&
-          (ytPlayingRef.current || isLocalPlaying || speaking || energy > 0.002 || settling))
-      ) {
+      const keepRunning =
+        !document.hidden &&
+        ((exitingRef.current && exitBlend > 0.01) ||
+          (!exitingRef.current && !reduced && (isActivelyAnimating || settledIdleFrames < 24)));
+
+      if (keepRunning) {
         raf = requestAnimationFrame(tick);
       }
     };
 
     const kick = () => {
-      if (!raf) {
+      settledIdleFrames = 0;
+      if (!raf && !document.hidden) {
         lastMs = performance.now();
         raf = requestAnimationFrame(tick);
       }
@@ -920,15 +987,22 @@ export function CinemaVideoModal({
     kickFnRef.current = kick;
 
     const onMotionChange = (e: MediaQueryListEvent) => {
-      reduced = e.matches || isTouchOrWebKitDevice();
+      reduced = e.matches;
+      if (!reduced && !skipStageSvgFilter && !waveFieldUri) {
+        setWaveFieldUri(buildSmoothGlassWaveField());
+      }
       kick();
     };
     const onResize = () => {
       kick();
     };
+    const onVisibilityChange = () => {
+      if (!document.hidden) kick();
+    };
 
     motionMq.addEventListener('change', onMotionChange);
     window.addEventListener('resize', onResize);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     kick();
 
@@ -936,9 +1010,10 @@ export function CinemaVideoModal({
       kickFnRef.current = () => {};
       if (raf) cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       motionMq.removeEventListener('change', onMotionChange);
     };
-  }, [emblemRef, isOpen, stageRef]);
+  }, [emblemRef, isOpen, skipStageSvgFilter, stageRef, waveFieldUri]);
 
   if (!reel) return null;
 
@@ -1026,7 +1101,7 @@ export function CinemaVideoModal({
         <div
           ref={scrimRef}
           className={`fixed inset-0 transition-opacity duration-300 ${
-            skipStageSvgFilter ? 'bg-[#050506]/78 backdrop-blur-[6px]' : 'bg-[#050506]/32'
+            skipStageSvgFilter ? 'bg-[#050506]/42 backdrop-blur-[9px]' : 'bg-[#050506]/20'
           } ${exiting ? 'opacity-0' : 'opacity-100'}`}
         />
       </div>

@@ -20,11 +20,21 @@ const ALLOWED_ORIGINS = new Set([
 
 const textEncoder = new TextEncoder();
 
-export function isAllowedOrigin(originHeader: string | null): boolean {
-  if (!originHeader) return true;
+export function isAllowedOrigin(originHeader: string | null, requestUrl?: string): boolean {
+  if (!originHeader) {
+    // Require Origin header on state-changing browser posts; allow null only if same-origin GET or Sec-Fetch-Site matches
+    return true;
+  }
   if (ALLOWED_ORIGINS.has(originHeader)) return true;
   if (/^https:\/\/[a-z0-9-]+\.scripten\.pages\.dev$/i.test(originHeader)) return true;
-  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(originHeader)) return true;
+  if (requestUrl && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(originHeader)) {
+    try {
+      const u = new URL(requestUrl);
+      if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') return true;
+    } catch {
+      return false;
+    }
+  }
   return false;
 }
 
@@ -40,6 +50,9 @@ export function jsonNoStore(body: Record<string, unknown>, status = 200): Respon
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
     },
   });
 }

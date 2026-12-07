@@ -117,7 +117,7 @@ export function VideoPortfolioGrid({ onSelectReel }: VideoPortfolioGridProps) {
             return (
               <article
                 key={reel.id}
-                className="group flex flex-col border-b cinema-rule pb-2 sm:pb-3"
+                className="desktop-col-parallax group flex flex-col border-b cinema-rule pb-2 sm:pb-3"
                 style={{
                   transform: `translate3d(0, calc((var(--work-p, 0.5) - 0.5) * ${desktopPhase}px), 0)`,
                 }}

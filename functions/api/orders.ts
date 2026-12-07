@@ -47,7 +47,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { request, env } = context;
 
   const origin = request.headers.get('Origin');
-  if (!isAllowedOrigin(origin) || isCrossSiteFetch(request)) {
+  if (!origin || !isAllowedOrigin(origin, request.url) || isCrossSiteFetch(request)) {
     return jsonNoStore({ ok: false, error: 'forbidden_origin' }, 403);
   }
 
@@ -132,7 +132,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return jsonNoStore({ ok: false, error: 'challenge_pow_invalid' }, 403);
   }
 
-  await markNonceBurned(verified.payload.n);
   const challengeNonceForUpstream = verified.payload.n;
 
   if (body.acceptedTerms !== true) {
@@ -142,7 +141,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const companyName = clampString(clientInput.company, ORDER_INPUT_LIMITS.companyName);
   const vatOrTaxId = clampString(clientInput.vatOrTaxId, ORDER_INPUT_LIMITS.vatOrTaxId);
   const rawSig = typeof clientInput.signatureDataUrl === 'string' ? clientInput.signatureDataUrl.trim() : '';
-  const signatureDataUrl = /^data:image\/png;base64,[A-Za-z0-9+/=]{16,80000}$/.test(rawSig) ? rawSig : '';
+  const signatureDataUrl = /^data:image\/png;base64,[A-Za-z0-9+/=]{16,85000}$/.test(rawSig) ? rawSig : '';
 
   if (clientName.length < 2) {
     return jsonNoStore({ ok: false, error: 'invalid_client_name' }, 400);
@@ -232,6 +231,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return jsonNoStore({ ok: false, error: 'rate_limit_exceeded' }, 429);
   }
 
+  // Burn challenge nonce strictly after all validation & rate limits pass so 400 typos remain retryable
+  await markNonceBurned(verified.payload.n);
+
   const serverQuote = calculateOrderQuote({
     categoryId,
     festivalAudienceId,
@@ -308,11 +310,14 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     briefText,
   };
 
+  const ac = new AbortController();
+  const timeoutId = setTimeout(() => ac.abort(), 24000);
   try {
     const upstreamRes = await fetch(env.GAS_WEBHOOK_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(upstreamPayload),
+      signal: ac.signal,
     });
 
     if (!upstreamRes.ok) {
@@ -343,6 +348,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     });
   } catch {
     return jsonNoStore({ ok: false, error: 'upstream_network_error' }, 502);
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

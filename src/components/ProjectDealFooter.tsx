@@ -178,7 +178,7 @@ export function ProjectDealFooter() {
             <span>VELLEX · SCRIPTEN STUDIO</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[10.5px]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[10.5px]">
             <a href="/privacy/" className="hover:text-[#F4F1EE] focus:outline-none focus-visible:underline">
               Privacy Policy
             </a>
@@ -186,11 +186,14 @@ export function ProjectDealFooter() {
             <a href="/terms/" className="hover:text-[#F4F1EE] focus:outline-none focus-visible:underline">
               Terms of Service
             </a>
-            <span aria-hidden="true" className="text-white/20">·</span>
-            <nav aria-label="Regional language overviews" className="inline-flex items-center gap-2">
+            <span aria-hidden="true" className="hidden text-white/20 sm:inline">·</span>
+            <nav aria-label="Regional language overviews" className="inline-flex basis-full items-center gap-2.5 sm:basis-auto">
               <a href="/fr/" hrefLang="fr" className="hover:text-[#F4F1EE]">FR</a>
+              <span aria-hidden="true" className="text-white/20">/</span>
               <a href="/de/" hrefLang="de" className="hover:text-[#F4F1EE]">DE</a>
+              <span aria-hidden="true" className="text-white/20">/</span>
               <a href="/nl/" hrefLang="nl" className="hover:text-[#F4F1EE]">NL</a>
+              <span aria-hidden="true" className="text-white/20">/</span>
               <a href="/es/" hrefLang="es" className="hover:text-[#F4F1EE]">ES</a>
             </nav>
           </div>

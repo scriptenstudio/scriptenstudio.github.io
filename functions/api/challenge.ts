@@ -23,7 +23,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { request, env } = context;
 
   const origin = request.headers.get('Origin');
-  if (!isAllowedOrigin(origin) || isCrossSiteFetch(request)) {
+  if (!isAllowedOrigin(origin, request.url) || isCrossSiteFetch(request)) {
     return jsonNoStore({ ok: false, error: 'forbidden_origin' }, 403);
   }
 

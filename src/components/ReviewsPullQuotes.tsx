@@ -52,7 +52,7 @@ export function ReviewsPullQuotes() {
             return (
               <blockquote
                 key={item.attribution}
-                className={`flex flex-col justify-between py-7 will-change-transform sm:py-10 ${
+                className={`md-quote-drift flex flex-col justify-between py-7 will-change-transform sm:py-10 ${
                   idx % 2 === 0
                     ? 'md:border-r md:border-[rgba(244,241,238,0.09)] md:pr-10'
                     : 'md:pl-10'

@@ -77,11 +77,7 @@ export function SignatureCanvas({
     }
 
     const focusTimer = window.setTimeout(() => {
-      if (mode === 'type') {
-        typedInputRef.current?.focus();
-      } else {
-        closeBtnRef.current?.focus();
-      }
+      closeBtnRef.current?.focus();
     }, 30);
 
     const onKey = (e: KeyboardEvent) => {
@@ -99,7 +95,7 @@ export function SignatureCanvas({
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
     };
-  }, [modalOpen, mode, signerName]);
+  }, [modalOpen, signerName]);
 
   // Repaint existing signature bitmap safely whenever draw canvas mounts
   useEffect(() => {
@@ -190,7 +186,18 @@ export function SignatureCanvas({
   const handleApplySignature = () => {
     if (mode === 'draw') {
       if (!hasDrawnInk || !canvasRef.current) return;
-      onChange(canvasRef.current.toDataURL('image/png'));
+      let pngUrl = canvasRef.current.toDataURL('image/png');
+      if (pngUrl.length > 82000) {
+        const tmp = document.createElement('canvas');
+        tmp.width = 480;
+        tmp.height = 135;
+        const tctx = tmp.getContext('2d');
+        if (tctx) {
+          tctx.drawImage(canvasRef.current, 0, 0, tmp.width, tmp.height);
+          pngUrl = tmp.toDataURL('image/png');
+        }
+      }
+      onChange(pngUrl);
       closeModal();
       return;
     }
@@ -222,7 +229,10 @@ export function SignatureCanvas({
               </span>
               <button
                 type="button"
-                onClick={() => onChange(null)}
+                onClick={() => {
+                  userEditedTypedRef.current = false;
+                  onChange(null);
+                }}
                 className="inline-flex items-center gap-1 rounded-[2px] border border-white/15 px-2 py-0.5 text-[10px] text-[#A89E9E] hover:border-[#FF4D4D] hover:text-white"
               >
                 <Eraser className="h-2.5 w-2.5" />
@@ -369,7 +379,8 @@ export function SignatureCanvas({
                         onPointerUp={stopStroke}
                         onPointerCancel={stopStroke}
                         aria-label="Draw your agreement signature"
-                        className="block h-[150px] w-full cursor-crosshair touch-none sm:h-[175px]"
+                        style={{ aspectRatio: '32 / 9' }}
+                        className="block w-full cursor-crosshair touch-none"
                       />
                       <div className="pointer-events-none mx-6 mb-3 border-t border-black/20" />
                     </div>

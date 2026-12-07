@@ -129,8 +129,16 @@ function formatOrderSyncError(code: string | null): string {
       return 'Disposable or temporary email addresses are not accepted.';
     case 'invalid_delivery_date':
       return 'Target delivery date does not meet standard/express lead times.';
+    case 'invalid_word_count':
+      return 'Script word count fell outside accepted studio bounds (max 25,000 words).';
     case 'rate_limit_exceeded':
       return 'Submission rate limit reached — please wait a few minutes and retry.';
+    case 'shield_verification_failed':
+    case 'challenge_pow_invalid':
+      return 'Browser security check expired — click Retry Server Sync cleanly.';
+    case 'shield_not_configured':
+    case 'webhook_not_configured':
+      return 'Studio sync endpoint is temporarily unconfigured.';
     case 'upstream_rejected':
     case 'upstream_webhook_error':
     case 'upstream_invalid_response':
@@ -283,6 +291,7 @@ export function ServiceOrderStudio() {
   const [invoiceViewMode, setInvoiceViewMode] = useState<'sheet' | 'pdf'>('sheet');
   const [dispatchStatus, setDispatchStatus] = useState<OrderDispatchStatus>('syncing');
   const [dispatchErrorCode, setDispatchErrorCode] = useState<string | null>(null);
+  const dispatchEpochRef = useRef(0);
   const [lastApiPayload, setLastApiPayload] = useState<Record<string, unknown> | null>(null);
   const [generatedInvoice, setGeneratedInvoice] = useState<{
     invoiceId: string;
@@ -502,17 +511,25 @@ export function ServiceOrderStudio() {
       quote.billedWords
     );
     return {
-      0: Boolean(projectTitle.trim()),
+      0: projectTitle.trim().length >= 2,
       1:
-        metrics.wordCount > 0 ||
-        pronunciationNotes.trim().length > 0 ||
-        (visitedSteps.has(1) && activeStep > 1),
+        isValidHttpUrl(referenceUrl) &&
+        (metrics.wordCount > 0 ||
+          pronunciationNotes.trim().length > 0 ||
+          (visitedSteps.has(1) && activeStep > 1)),
       2: visitedSteps.has(2) || activeStep > 2,
-      3: Boolean(clientName.trim() && emailValid && dateValid && clientSignatureDataUrl && acceptedTerms),
+      3: Boolean(
+        clientName.trim().length >= 2 &&
+          emailValid &&
+          dateValid &&
+          clientSignatureDataUrl &&
+          acceptedTerms
+      ),
       4: Boolean(generatedInvoice && !isInvoiceStale),
     };
   }, [
     projectTitle,
+    referenceUrl,
     metrics.wordCount,
     pronunciationNotes,
     visitedSteps,
@@ -531,7 +548,12 @@ export function ServiceOrderStudio() {
   const handleCategoryChange = (nextCat: ServiceCategoryId) => {
     setCategoryId(nextCat);
     const spec = SERVICE_CATEGORIES.find((c) => c.id === nextCat) ?? SERVICE_CATEGORIES[0];
-    syncWordCountValue(Math.max(spec.baseWords, metrics.wordCount || spec.baseWords));
+    const nextAllowance =
+      nextCat === 'festivals'
+        ? (FESTIVAL_AUDIENCE_TIERS.find((a) => a.id === festivalAudienceId) ?? FESTIVAL_AUDIENCE_TIERS[1])
+            .includedWords
+        : spec.baseWords;
+    syncWordCountValue(Math.max(nextAllowance, metrics.wordCount, wordCount));
     setUsageId((prev) => normalizeUsageIdForCategory(nextCat, prev));
     if (nextCat === 'ads') {
       setToneId('commercial_confident');
@@ -558,7 +580,11 @@ export function ServiceOrderStudio() {
     syncWordCountValue(prev.wordCount);
     setFestivalTrackCount(prev.festivalTrackCount);
     const cleanTitle = prev.projectTitle.replace(/\s*\(Reorder\)$/i, '').trim();
-    setProjectTitle(`${cleanTitle} (Reorder)`);
+    const reorderedTitle = `${cleanTitle.slice(0, ORDER_INPUT_LIMITS.projectTitle - 10)} (Reorder)`.slice(
+      0,
+      ORDER_INPUT_LIMITS.projectTitle
+    );
+    setProjectTitle(reorderedTitle);
     setScriptText(prev.scriptText);
     setPronunciationNotes(prev.pronunciationNotes);
     setReferenceUrl(prev.referenceUrl);
@@ -650,14 +676,17 @@ export function ServiceOrderStudio() {
 
   const handleRetryDispatch = async () => {
     if (!lastApiPayload) return;
+    const epoch = ++dispatchEpochRef.current;
     setDispatchStatus('syncing');
     setDispatchErrorCode(null);
     const res = await dispatchProtectedOrder(lastApiPayload, studioRefToken);
+    if (dispatchEpochRef.current !== epoch) return;
     setDispatchStatus(res.ok ? 'confirmed' : 'fallback');
     setDispatchErrorCode(res.ok ? null : res.error || 'sync_unavailable');
   };
 
   const handleOrderAndInvoice = async () => {
+    if (isGenerating) return;
     setFormError(null);
 
     if (!projectTitle.trim() || projectTitle.trim().length < 2) {
@@ -804,16 +833,38 @@ export function ServiceOrderStudio() {
       const pdfUrl = URL.createObjectURL(blob);
       const cleanScript = scriptText.trim().replace(/\s+/g, ' ');
 
+      const epoch = ++dispatchEpochRef.current;
       setLastApiPayload(apiPayload);
       setDispatchStatus('syncing');
       setDispatchErrorCode(null);
+
+      const finalOrderSignature = JSON.stringify({
+        categoryId,
+        festivalAudienceId,
+        toneId,
+        formatId,
+        billedWords: finalQuote.billedWords,
+        festivalTrackCount: finalQuote.festivalTrackCount,
+        projectTitle: projectTitle.trim(),
+        scriptText: scriptText.trim(),
+        pronunciationNotes: pronunciationNotes.trim(),
+        referenceUrl: referenceUrl.trim(),
+        usageId,
+        addons: [...addons].sort(),
+        clientName: clientName.trim(),
+        clientEmail: clientEmail.trim(),
+        deliveryDate: deliveryDate.trim(),
+        companyName: companyName.trim(),
+        vatOrTaxId: vatOrTaxId.trim(),
+        clientSignatureDataUrl,
+      });
 
       setGeneratedInvoice({
         invoiceId,
         issueDate,
         pdfUrl,
         fileName,
-        signature: currentOrderSignature,
+        signature: finalOrderSignature,
         briefText,
         snapshot: {
           clientName: clientName.trim(),
@@ -856,6 +907,7 @@ export function ServiceOrderStudio() {
 
       // Verifiable JSON dispatch with silent background PoW shield (zero client disturbance)
       void dispatchProtectedOrder(apiPayload, studioRefToken, preSolvedShield).then((res) => {
+        if (dispatchEpochRef.current !== epoch) return;
         setDispatchStatus(res.ok ? 'confirmed' : 'fallback');
         setDispatchErrorCode(res.ok ? null : res.error || 'sync_unavailable');
       });
@@ -994,8 +1046,8 @@ export function ServiceOrderStudio() {
 
           {/* MAIN COCKPIT */}
           <div>
-            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 pr-10 text-[11px] sm:mb-3 sm:pr-14 sm:text-xs">
-              <span className="truncate text-[#A89E9E]">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:mb-3 sm:text-xs">
+              <span className="min-w-0 leading-snug text-[#A89E9E]">
                 {loadedFromInvoiceRef ? (
                   <>
                     Loaded: <strong className="text-[#FF4D4D]">{loadedFromInvoiceRef}</strong>
@@ -1003,7 +1055,7 @@ export function ServiceOrderStudio() {
                 ) : historyClearedNotice ? (
                   <span className="text-emerald-400">Local browser order history cleared.</span>
                 ) : (
-                  'Configure rate & download PDF immediately · summaries save locally in browser.'
+                  'Configure rate & download PDF immediately · summaries save locally.'
                 )}
               </span>
               <div className="flex shrink-0 flex-wrap items-center gap-3">
@@ -1150,7 +1202,13 @@ export function ServiceOrderStudio() {
                               required
                               badgeTone="green"
                               value={festivalAudienceId}
-                              onChange={setFestivalAudienceId}
+                              onChange={(nextTier) => {
+                                setFestivalAudienceId(nextTier);
+                                const t = FESTIVAL_AUDIENCE_TIERS.find((a) => a.id === nextTier);
+                                if (t) {
+                                  syncWordCountValue(Math.max(t.includedWords, metrics.wordCount, wordCount));
+                                }
+                              }}
                               options={FESTIVAL_AUDIENCE_TIERS.map((a) => ({
                                 value: a.id,
                                 label: a.label,
@@ -1214,8 +1272,8 @@ export function ServiceOrderStudio() {
 
                         <div className="rounded-[2px] border border-white/14 bg-[#050506] p-3.5">
                           {(() => {
-                            const sliderMin = quote.category.baseWords;
-                            const sliderMax = quote.category.id === 'documentary' ? 8500 : 1500;
+                            const sliderMin = quote.includedWordsAllowance;
+                            const sliderMax = quote.category.id === 'documentary' ? 8500 : Math.max(1500, sliderMin + 700);
                             const sliderVal = Math.min(sliderMax, Math.max(sliderMin, quote.billedWords));
                             const sliderPct =
                               sliderMax > sliderMin
@@ -1246,7 +1304,7 @@ export function ServiceOrderStudio() {
                                   <div className="flex h-12 shrink-0 items-center overflow-hidden rounded-[2px] border border-white/22 bg-[#080506] transition-colors focus-within:border-[#E61919]">
                                     <input
                                       type="number"
-                                      min={quote.category.baseWords}
+                                      min={sliderMin}
                                       max={25000}
                                       value={wordCountInput}
                                       onChange={(e) => {
@@ -1255,14 +1313,27 @@ export function ServiceOrderStudio() {
                                         if (raw.trim() !== '') {
                                           const parsed = Number(raw);
                                           if (!Number.isNaN(parsed) && parsed >= 1) {
-                                            setWordCount(Math.min(25000, Math.round(parsed)));
+                                            const clamped = Math.min(25000, Math.round(parsed));
+                                            setWordCount(clamped);
+                                            if (!isRushEligible(clamped)) {
+                                              setAddons((prev) =>
+                                                prev.includes('rush_24h')
+                                                  ? prev.filter((x) => x !== 'rush_24h')
+                                                  : prev
+                                              );
+                                            }
                                           }
                                         }
                                       }}
                                       onBlur={() => {
+                                        const parsed = Number(wordCountInput);
+                                        const candidate =
+                                          wordCountInput.trim() === '' || Number.isNaN(parsed) || parsed < 1
+                                            ? sliderMin
+                                            : Math.min(25000, Math.round(parsed));
                                         const clamped = Math.max(
-                                          quote.category.baseWords,
-                                          Math.max(metrics.wordCount, wordCount || quote.category.baseWords)
+                                          sliderMin,
+                                          Math.max(metrics.wordCount, candidate)
                                         );
                                         syncWordCountValue(clamped);
                                       }}
@@ -1335,9 +1406,9 @@ export function ServiceOrderStudio() {
                               setScriptText(nextText);
                               const nextCount = parseScriptMetrics(nextText, categoryId).wordCount;
                               if (nextText.trim()) {
-                                syncWordCountValue(Math.max(quote.category.baseWords, nextCount));
+                                syncWordCountValue(Math.max(quote.includedWordsAllowance, nextCount));
                               } else {
-                                syncWordCountValue(quote.category.baseWords);
+                                syncWordCountValue(quote.includedWordsAllowance);
                               }
                             }}
                             placeholder="Paste your final English voiceover script or festival lineup here..."
@@ -1757,9 +1828,9 @@ export function ServiceOrderStudio() {
                                   : 'Required in Client',
                               ],
                             ].map(([k, v]) => (
-                              <div key={k} className="flex justify-between gap-2 py-2">
-                                <dt className="font-medium uppercase tracking-wider text-[#A89E9E]">{k}</dt>
-                                <dd className="text-right text-[#F4F1EE]">{v}</dd>
+                              <div key={k} className="flex items-start justify-between gap-3 py-2">
+                                <dt className="shrink-0 font-medium uppercase tracking-wider text-[#A89E9E]">{k}</dt>
+                                <dd className="min-w-0 break-words text-right text-[#F4F1EE]">{v}</dd>
                               </div>
                             ))}
                           </dl>
@@ -1829,8 +1900,8 @@ export function ServiceOrderStudio() {
                         type="button"
                         onClick={() => {
                           setFormError(null);
-                          if (activeStep === 0 && !projectTitle.trim()) {
-                            setFormError('Please enter a Project Title before continuing.');
+                          if (activeStep === 0 && projectTitle.trim().length < 2) {
+                            setFormError('Please enter a Project Title (at least 2 characters) before continuing.');
                             projectTitleRef.current?.focus();
                             return;
                           }
@@ -2173,36 +2244,36 @@ export function ServiceOrderStudio() {
 
                           <div className="space-y-4 p-5 text-xs">
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                              <div className="border-l-[2.5px] border-[#C41414] bg-[#F7F7FA] p-3">
+                              <div className="min-w-0 break-words border-l-[2.5px] border-[#C41414] bg-[#F7F7FA] p-3">
                                 <p className="text-[9.5px] font-bold uppercase tracking-wider text-[#C41414]">
                                   Client Details
                                 </p>
-                                <p className="mt-1 font-bold text-[#141418]">
+                                <p className="mt-1 break-words font-bold text-[#141418]">
                                   {generatedInvoice.snapshot.clientName}
                                 </p>
-                                <p className="text-[11px] text-[#4A4A55]">
+                                <p className="break-words text-[11px] text-[#4A4A55]">
                                   {generatedInvoice.snapshot.companyName
                                     ? `Company: ${generatedInvoice.snapshot.companyName}`
                                     : 'Independent / Individual Client'}
                                 </p>
-                                <p className="text-[11px] text-[#4A4A55]">
+                                <p className="break-all text-[11px] text-[#4A4A55]">
                                   Billing Email: {generatedInvoice.snapshot.clientEmail}
                                 </p>
                                 {generatedInvoice.snapshot.vatOrTaxId && (
-                                  <p className="text-[11px] text-[#4A4A55]">
+                                  <p className="break-words text-[11px] text-[#4A4A55]">
                                     VAT / Tax ID: {generatedInvoice.snapshot.vatOrTaxId}
                                   </p>
                                 )}
                               </div>
 
-                              <div className="border-l-[2.5px] border-[#09090B] bg-[#F7F7FA] p-3">
+                              <div className="min-w-0 break-words border-l-[2.5px] border-[#09090B] bg-[#F7F7FA] p-3">
                                 <p className="text-[9.5px] font-bold uppercase tracking-wider text-[#C41414]">
                                   Session Specification
                                 </p>
-                                <p className="mt-1 font-bold text-[#141418]">
+                                <p className="mt-1 break-words font-bold text-[#141418]">
                                   {generatedInvoice.snapshot.projectTitle}
                                 </p>
-                                <p className="text-[11px] text-[#4A4A55]">
+                                <p className="break-words text-[11px] text-[#4A4A55]">
                                   {generatedInvoice.snapshot.categoryLabel}
                                   {generatedInvoice.snapshot.audienceSummary
                                     ? ` (${generatedInvoice.snapshot.audienceSummary})`
@@ -2212,14 +2283,14 @@ export function ServiceOrderStudio() {
                                     ? ` (${generatedInvoice.snapshot.festivalTrackCount} cuts)`
                                     : ''}
                                 </p>
-                                <p className="text-[11px] text-[#4A4A55]">
+                                <p className="break-words text-[11px] text-[#4A4A55]">
                                   Accent &amp; Tone: Neutral English · {generatedInvoice.snapshot.toneLabel}
                                 </p>
-                                <p className="text-[11px] text-[#4A4A55]">
+                                <p className="break-words text-[11px] text-[#4A4A55]">
                                   {generatedInvoice.snapshot.formatLabel}
                                 </p>
-                                <p className="mt-0.5 text-[11px] font-bold text-[#C41414]">
-                                  Due: {generatedInvoice.snapshot.deliveryDate} ({generatedInvoice.snapshot.turnaroundShort})
+                                <p className="mt-0.5 break-words text-[11px] font-bold text-[#C41414]">
+                                  Due: {generatedInvoice.snapshot.deliveryDate} · {generatedInvoice.snapshot.turnaroundShort}
                                 </p>
                               </div>
                             </div>
@@ -2279,7 +2350,7 @@ export function ServiceOrderStudio() {
                             {/* Script Metrics & Direction Preview synced with PDF */}
                             {(generatedInvoice.snapshot.scriptWordCount > 0 ||
                               generatedInvoice.snapshot.pronunciationNotes) && (
-                              <div className="border-l-2 border-[#09090B] bg-[#F7F7FA] p-2.5 text-[10px] leading-snug text-[#2A2A32]">
+                              <div className="min-w-0 break-words border-l-2 border-[#09090B] bg-[#F7F7FA] p-2.5 text-[10px] leading-snug text-[#2A2A32]">
                                 <p className="font-bold uppercase tracking-wider text-[#141418]">
                                   Brief &amp; Script Metrics
                                   {generatedInvoice.snapshot.scriptWordCount > 0
@@ -2287,12 +2358,12 @@ export function ServiceOrderStudio() {
                                     : ''}
                                 </p>
                                 {generatedInvoice.snapshot.pronunciationNotes && (
-                                  <p className="mt-1">
+                                  <p className="mt-1 break-words">
                                     <strong>Notes:</strong> {generatedInvoice.snapshot.pronunciationNotes}
                                   </p>
                                 )}
                                 {generatedInvoice.snapshot.scriptExcerpt && (
-                                  <p className="mt-1 text-[#4A4A55]">
+                                  <p className="mt-1 break-words text-[#4A4A55]">
                                     “{generatedInvoice.snapshot.scriptExcerpt}”
                                   </p>
                                 )}
@@ -2424,10 +2495,22 @@ export function ServiceOrderStudio() {
                                 01
                               </span>
                               <div>
-                                <p className="font-semibold text-[#F4F1EE]">Single Invoice &amp; Scope Locked</p>
+                                <p className="font-semibold text-[#F4F1EE]">
+                                  {dispatchStatus === 'confirmed'
+                                    ? 'Single Invoice & Scope Locked'
+                                    : 'Dispatching Invoice & Scope'}
+                                </p>
                                 <p className="mt-0.5 text-[11px] leading-snug text-[#A89E9E]">
-                                  Invoice <strong className="text-[#D8D0CE]">{generatedInvoice.invoiceId}</strong> is archived with our studio; save your downloaded PDF for{' '}
-                                  <strong className="text-[#D8D0CE]">{generatedInvoice.snapshot.clientEmail}</strong>.
+                                  {dispatchStatus === 'confirmed' ? (
+                                    <>
+                                      Invoice <strong className="text-[#D8D0CE]">{generatedInvoice.invoiceId}</strong> is archived with our studio; save your downloaded PDF for{' '}
+                                      <strong className="text-[#D8D0CE]">{generatedInvoice.snapshot.clientEmail}</strong>.
+                                    </>
+                                  ) : (
+                                    <>
+                                      Confirming <strong className="text-[#D8D0CE]">{generatedInvoice.invoiceId}</strong> with our studio desk — your PDF is already saved locally.
+                                    </>
+                                  )}
                                 </p>
                               </div>
                             </li>

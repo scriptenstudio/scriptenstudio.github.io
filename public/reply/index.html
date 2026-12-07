@@ -248,6 +248,11 @@
         line-height: 1.65;
       }
       .steps-box strong { color: #f4f1ee; }
+      .steps-mobile { display: none; }
+      @media (max-width: 760px), (pointer: coarse) {
+        .steps-desktop { display: none; }
+        .steps-mobile { display: block; }
+      }
       .manual-details {
         margin-top: 14px;
         border-top: 1px solid var(--border);
@@ -397,8 +402,11 @@
 
           <div class="status-box" id="copy-status" role="status" aria-live="polite"></div>
 
-          <div class="steps-box">
+          <div class="steps-box steps-desktop">
             <strong>How to send:</strong> Paste Contra link above &rarr; click the <strong>Red Button</strong> &rarr; press <strong>Ctrl+V</strong> inside the email body. <em>(If Outlook shows an old saved draft message, press <strong>Ctrl+A</strong> then <strong>Backspace</strong> before pasting.)</em>
+          </div>
+          <div class="steps-box steps-mobile">
+            <strong>Mobile / Quick Send:</strong> Paste your Contra link above &rarr; tap <strong>Plain Text (Mobile)</strong> to pre-fill a clean email draft ready to send (or tap <strong>Copy Card Only</strong> for HTML paste).
           </div>
 
           <details class="manual-details" id="override-details">

@@ -20,7 +20,8 @@ function sanitizeSheetCell_(val, maxLen) {
     .replace(/\0/g, '')
     .trim()
     .slice(0, maxLen || 1000);
-  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  // Prefix leading space rather than bare apostrophe so Google Sheets CSV exports stay inert in Excel
+  return /^[=+\-@\t\r]/.test(s) ? ' ' + s : s;
 }
 
 function escapeHtml_(val) {
@@ -32,10 +33,16 @@ function escapeHtml_(val) {
     .replace(/'/g, '&#39;');
 }
 
+function formatPreWrapHtml_(text) {
+  return escapeHtml_(text).replace(/\r\n|\r|\n/g, '<br>');
+}
+
 function isValidSingleEmail_(email) {
   const clean = String(email || '').trim();
-  if (!clean || clean.length > 160 || /[\s,;<>()[\]\\]/.test(clean)) return false;
-  return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(clean);
+  if (!clean || clean.length > 160 || /[?&=,#\s;<>()[\]\\]/.test(clean) || /\.\./.test(clean)) {
+    return false;
+  }
+  return /^[A-Za-z0-9.!$%'*+/^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(clean);
 }
 
 function isValidHttpUrl_(raw) {
@@ -59,12 +66,17 @@ function checkRateLimit_() {
 }
 
 function canSendClientReceiptToday_() {
-  const cache = CacheService.getScriptCache();
-  const dayKey = 'client_receipts_' + new Date().toISOString().slice(0, 10);
-  const sentToday = Number(cache.get(dayKey) || '0');
-  if (sentToday >= MAX_DAILY_CLIENT_RECEIPTS) return false;
-  cache.put(dayKey, String(sentToday + 1), 86400);
-  return true;
+  try {
+    const cache = CacheService.getScriptCache();
+    const dayKey = 'client_receipts_' + new Date().toISOString().slice(0, 10);
+    const sentToday = Number(cache.get(dayKey) || '0');
+    if (sentToday >= MAX_DAILY_CLIENT_RECEIPTS) return false;
+    // Apps Script CacheService max TTL is 21,600 seconds (6 hours)
+    cache.put(dayKey, String(sentToday + 1), 21600);
+    return true;
+  } catch (ignoreCapErr) {
+    return true;
+  }
 }
 
 function getLogoDataUri_() {
@@ -235,44 +247,51 @@ function buildServerStatementPdf_(params) {
       '</span>';
 
   const rowsHtml = buildLineItemRowsHtml_(params.lineItems);
-  const refSectionHtml = isValidHttpUrl_(params.referenceUrl)
-    ? '<div style="margin-top:4px;font-size:10px;color:#4a4a55;"><strong>Reference URL:</strong> ' +
-      escapeHtml_(params.referenceUrl) +
-      '</div>'
-    : '';
   const notesSectionHtml = params.pronunciationNotes
-    ? '<div style="margin-top:4px;font-size:10px;color:#4a4a55;"><strong>Pronunciation &amp; Direction:</strong> ' +
+    ? '<div style="margin-top:4px;font-size:10px;color:#4a4a55;word-break:break-word;overflow-wrap:anywhere;"><strong>Pronunciation &amp; Direction:</strong> ' +
       escapeHtml_(params.pronunciationNotes) +
       '</div>'
     : '';
-  const scriptBlockHtml = params.scriptText
-    ? '<div style="margin-top:6px;padding-top:6px;border-top:1px solid #e4e4ea;white-space:pre-wrap;font-size:9.8px;line-height:1.45;color:#1e1e24;">' +
-      escapeHtml_(String(params.scriptText).slice(0, 28000)) +
+  const refSectionHtml = isValidHttpUrl_(params.referenceUrl)
+    ? '<div style="margin-top:4px;font-size:10px;color:#4a4a55;word-break:break-word;overflow-wrap:anywhere;"><strong>Reference URL:</strong> ' +
+      escapeHtml_(params.referenceUrl) +
+      '</div>'
+    : '';
+  const rawScript = String(params.scriptText || '');
+  const cleanScript = rawScript.slice(0, 35000);
+  const scriptTruncatedNote =
+    rawScript.length > 35000
+      ? '\n\n[Excerpt truncated cleanly at 35,000 characters for PDF print stability — full script preserved on the booking.]'
+      : '';
+  const scriptBlockHtml = cleanScript
+    ? '<div style="margin-top:6px;padding-top:6px;border-top:1px solid #e4e4ea;font-size:9.8px;line-height:1.45;color:#1e1e24;word-break:break-word;overflow-wrap:anywhere;">' +
+      formatPreWrapHtml_(cleanScript + scriptTruncatedNote) +
       '</div>'
     : '<div style="margin-top:6px;font-size:10px;color:#666670;">Final script to be shared via email or Contra workspace.</div>';
 
   const html =
     '<!doctype html><html><head><meta charset="utf-8"><style>' +
-    '@page{size:A4 portrait;margin:14mm 0 14mm 0;}' +
+    '@page{size:A4 portrait;margin:12mm 0 12mm 0;}' +
     '@page :first{margin-top:0;}' +
     '*{box-sizing:border-box;-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}' +
     'body{margin:0;padding:0;font-family:Helvetica,Arial,sans-serif;color:#18181c;background-color:#ffffff;font-size:10.5px;}' +
+    'tr, .avoid-break{page-break-inside:avoid;break-inside:avoid;}' +
     '</style></head><body>' +
     // Top full-bleed Obsidian Banner matching invoicePdf.ts
-    '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;background-color:#09090c;border-top:3px solid #c41414;border-bottom:3px solid #c41414;">' +
-    '<tr>' +
-    '<td style="padding:18px 28px;vertical-align:middle;width:58%;">' +
-    '<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;"><tr>' +
-    '<td style="padding-right:12px;vertical-align:middle;">' +
+    '<table width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:collapse;background-color:#09090c;border-top:3px solid #c41414;border-bottom:3px solid #c41414;">' +
+    '<tr style="background-color:#09090c;">' +
+    '<td style="background-color:#09090c;border:0;padding:18px 28px;vertical-align:middle;width:58%;">' +
+    '<table cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;background-color:#09090c;"><tr>' +
+    '<td style="background-color:#09090c;border:0;padding-right:12px;vertical-align:middle;">' +
     logoHtml +
     '</td>' +
-    '<td style="vertical-align:middle;">' +
+    '<td style="background-color:#09090c;border:0;vertical-align:middle;">' +
     '<div style="color:#f7f6f5;font-size:15px;font-weight:700;letter-spacing:0.6px;">VELLEX &middot; SCRIPTEN STUDIO</div>' +
     '<div style="color:#b8b4b8;font-size:8.8px;margin-top:4px;">scripten@outlook.be &nbsp;&middot;&nbsp; contra.com/scripten</div>' +
     '</td>' +
     '</tr></table>' +
     '</td>' +
-    '<td style="padding:18px 28px;vertical-align:middle;text-align:right;width:42%;">' +
+    '<td style="background-color:#09090c;border:0;padding:18px 28px;vertical-align:middle;text-align:right;width:42%;">' +
     '<div style="color:#ffffff;font-size:16px;font-weight:700;letter-spacing:0.5px;">STUDIO INVOICE</div>' +
     '<div style="color:#ff5454;font-size:9.2px;font-weight:700;margin-top:3px;">REF: ' +
     escapeHtml_(params.invoiceId) +
@@ -287,29 +306,29 @@ function buildServerStatementPdf_(params) {
     // Main Document Body
     '<div style="padding:18px 28px 22px 28px;">' +
     // 2-Column Client & Session Cards
-    '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-bottom:14px;">' +
+    '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;table-layout:fixed;border-collapse:collapse;margin-bottom:14px;" class="avoid-break">' +
     '<tr>' +
-    '<td style="width:48.5%;background-color:#f8f8fa;border-left:3px solid #c41414;padding:10px 12px;vertical-align:top;">' +
+    '<td style="width:48.5%;background-color:#f8f8fa;border-left:3px solid #c41414;padding:10px 12px;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;">' +
     '<div style="color:#c41414;font-size:8.2px;font-weight:700;letter-spacing:0.9px;margin-bottom:5px;">CLIENT DETAILS</div>' +
-    '<div style="font-size:11px;font-weight:700;color:#141418;">' +
+    '<div style="font-size:11px;font-weight:700;color:#141418;word-break:break-word;overflow-wrap:anywhere;">' +
     escapeHtml_(params.clientName) +
     '</div>' +
-    '<div style="font-size:9.5px;color:#4a4a55;margin-top:2px;">' +
+    '<div style="font-size:9.5px;color:#4a4a55;margin-top:2px;word-break:break-word;overflow-wrap:anywhere;">' +
     (params.company ? 'Company: ' + escapeHtml_(params.company) : 'Independent / Individual Client') +
     '</div>' +
-    '<div style="font-size:9.5px;color:#4a4a55;margin-top:2px;">Billing Email: ' +
+    '<div style="font-size:9.5px;color:#4a4a55;margin-top:2px;word-break:break-word;overflow-wrap:anywhere;">Billing Email: ' +
     escapeHtml_(params.clientEmail) +
     '</div>' +
-    '<div style="font-size:9.5px;color:#4a4a55;margin-top:2px;">' +
+    '<div style="font-size:9.5px;color:#4a4a55;margin-top:2px;word-break:break-word;overflow-wrap:anywhere;">' +
     (params.vatOrTaxId
       ? 'VAT / Tax ID: ' + escapeHtml_(params.vatOrTaxId)
       : 'Settlement: Contra Escrow Checkout') +
     '</div>' +
     '</td>' +
     '<td style="width:3%;"></td>' +
-    '<td style="width:48.5%;background-color:#f8f8fa;border-left:3px solid #c41414;padding:10px 12px;vertical-align:top;">' +
+    '<td style="width:48.5%;background-color:#f8f8fa;border-left:3px solid #c41414;padding:10px 12px;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;">' +
     '<div style="color:#c41414;font-size:8.2px;font-weight:700;letter-spacing:0.9px;margin-bottom:5px;">SESSION SPECIFICATION</div>' +
-    '<div style="font-size:11px;font-weight:700;color:#141418;">' +
+    '<div style="font-size:11px;font-weight:700;color:#141418;word-break:break-word;overflow-wrap:anywhere;">' +
     escapeHtml_(params.projectTitle) +
     '</div>' +
     '<div style="font-size:9.5px;color:#4a4a55;margin-top:2px;">' +
@@ -346,7 +365,7 @@ function buildServerStatementPdf_(params) {
     '</tbody>' +
     '</table>' +
     // Studio Net Total Bar + Checkout Fee Note
-    '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-bottom:10px;">' +
+    '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-bottom:10px;" class="avoid-break">' +
     '<tr style="background-color:#09090c;">' +
     '<td style="padding:11px 14px;vertical-align:middle;">' +
     '<div style="color:#ffffff;font-size:9.5px;font-weight:700;letter-spacing:1px;">STUDIO NET TOTAL</div>' +
@@ -365,7 +384,7 @@ function buildServerStatementPdf_(params) {
     '</tr>' +
     '</table>' +
     // Settlement Workflow Strip
-    '<div style="background-color:#fdf4f4;border:1px solid #c41414;padding:8px 12px;margin-bottom:12px;">' +
+    '<div class="avoid-break" style="background-color:#fdf4f4;border:1px solid #c41414;padding:8px 12px;margin-bottom:12px;word-break:break-word;overflow-wrap:anywhere;">' +
     '<div style="color:#c41414;font-size:8.2px;font-weight:700;letter-spacing:0.8px;margin-bottom:3px;">SETTLEMENT &amp; CONTRA ESCROW WORKFLOW</div>' +
     '<div style="font-size:8.8px;color:#2b1b1b;line-height:1.45;">' +
     '1. Brief &amp; timing confirmed under Ref <strong>' +
@@ -388,13 +407,14 @@ function buildServerStatementPdf_(params) {
     refSectionHtml +
     scriptBlockHtml +
     '</div>' +
-    // Legal Clauses compact
+    // Legal Clauses + Dual Monochrome Signatures locked together against mid-row breaks
+    '<div class="avoid-break">' +
     '<div style="border-top:1px solid #e4e4ec;padding-top:8px;margin-bottom:14px;font-size:8.2px;color:#585862;line-height:1.42;">' +
     '<strong style="color:#141418;">TERMS &amp; PICKUP POLICY:</strong> Non-refundable once studio recording begins &middot; ' +
-    'Includes 2 complimentary pickup rounds within 7 days on original brief &middot; Commercial/Broadcast rights activate upon cleared Contra payment &middot; ' +
+    'Includes 2 complimentary pickup rounds within 7 days on original brief &middot; Post-booking script rewrites bill at standard word-count rates &middot; ' +
+    'Commercial/Broadcast rights activate upon cleared Contra payment &middot; Client handles any local VAT/withholding obligations &middot; ' +
     'Strictly excluded from AI cloning, synthetic TTS models, or dataset training.' +
     '</div>' +
-    // Dual Monochrome Signatures
     '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-top:6px;">' +
     '<tr>' +
     '<td style="width:47%;vertical-align:bottom;">' +
@@ -402,7 +422,7 @@ function buildServerStatementPdf_(params) {
     sigHtml +
     '</div>' +
     '<div style="border-top:1px solid #141418;padding-top:4px;font-size:8px;font-weight:700;letter-spacing:0.6px;color:#141418;">CLIENT ACCEPTANCE &middot; ' +
-    escapeHtml_(params.clientName).toUpperCase() +
+    escapeHtml_(String(params.clientName || 'CLIENT').toUpperCase()) +
     '</div>' +
     '</td>' +
     '<td style="width:6%;"></td>' +
@@ -415,6 +435,7 @@ function buildServerStatementPdf_(params) {
     '</td>' +
     '</tr>' +
     '</table>' +
+    '</div>' +
     '</div>' +
     '</body></html>';
 
@@ -429,7 +450,10 @@ function buildServerStatementPdf_(params) {
 function buildClientEmailHtml_(params) {
   const rowsHtml = buildLineItemRowsHtml_(params.lineItems, null, true);
   return (
-    '<!doctype html><html><body bgcolor="#050506" style="margin:0;padding:0;background-color:#050506;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ee;">' +
+    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light">' +
+    '<style>a[x-apple-data-detectors],.ii a[href]{color:inherit !important;text-decoration:none !important;}</style>' +
+    '</head><body bgcolor="#050506" style="margin:0;padding:0;background-color:#050506;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ee;">' +
     '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="width:100%;background-color:#050506;padding:28px 12px;">' +
     '<tr><td align="center" bgcolor="#050506" style="background-color:#050506;">' +
     '<table width="620" bgcolor="#0a0708" cellspacing="0" cellpadding="0" style="max-width:620px;width:100%;background-color:#0a0708;border:1px solid #3a1216;border-top:3px solid #e61919;border-collapse:collapse;">' +
@@ -531,10 +555,10 @@ function buildClientEmailHtml_(params) {
     // Domain-aligned Crimson CTA + Dark Obsidian Footer
     '<tr><td bgcolor="#0a0708" align="center" style="background-color:#0a0708;padding:0 24px 24px 24px;text-align:center;">' +
     '<table cellspacing="0" cellpadding="0" border="0" bgcolor="#c41414" style="margin:0 auto;background-color:#c41414;border-collapse:collapse;"><tr>' +
-    '<td bgcolor="#c41414" align="center" style="background-color:#c41414;border:1px solid #e61919;border-radius:2px;">' +
+    '<td bgcolor="#c41414" align="center" style="background-color:#c41414;padding:12px 26px;border:1px solid #e61919;border-radius:2px;">' +
     '<a href="' +
     SITE_ORIGIN_URL +
-    '/#order" style="display:inline-block;padding:12px 26px;color:#ffffff !important;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:1.2px;">VISIT SCRIPTEN STUDIO</a>' +
+    '/#order" style="display:inline-block;color:#ffffff !important;text-decoration:none;font-size:11.5px;font-weight:700;letter-spacing:1.2px;">VISIT SCRIPTEN STUDIO</a>' +
     '</td></tr></table>' +
     '</td></tr>' +
     '<tr bgcolor="#050506" style="background-color:#050506;border-top:1px solid #241517;"><td bgcolor="#050506" style="background-color:#050506;padding:16px 24px;text-align:center;color:#8a8080;font-size:11px;line-height:1.6;">' +
@@ -554,10 +578,10 @@ function buildClientEmailHtml_(params) {
 
 function buildReplyStudioUrl_(params) {
   const items = Array.isArray(params.lineItems)
-    ? params.lineItems.slice(0, 6).map(function (it) {
+    ? params.lineItems.slice(0, 8).map(function (it) {
         return [
-          String(it.label || '').slice(0, 72),
-          String(it.detail || '').slice(0, 96),
+          String(it.label || '').slice(0, 68),
+          String(it.detail || '').slice(0, 84),
           Number(it.amountUsd || 0),
           String(it.includedTag || '').slice(0, 20),
         ];
@@ -588,6 +612,7 @@ function buildReadyReplyMailto_(params) {
   const subject = 'Session Confirmed & Contra Checkout — ' + safeProj + ' (' + safeId + ')';
   const safeClient = String(params.clientName || 'there').slice(0, 50);
   const safeFormat = String(params.format || '48kHz / 24-bit WAV + 320kbps MP3').slice(0, 50);
+  const safeEmail = String(params.clientEmail || '').trim().replace(/[?&=,#\s;<>()[\]\\]/g, '');
   const bodyLines = [
     'Hi ' + safeClient + ',',
     '',
@@ -610,11 +635,11 @@ function buildReadyReplyMailto_(params) {
   ];
   const fullMailto =
     'mailto:' +
-    String(params.clientEmail || '').trim() +
+    safeEmail +
     '?subject=' +
     encodeURIComponent(subject) +
     '&body=' +
-    encodeURIComponent(bodyLines.join('\n'));
+    encodeURIComponent(bodyLines.join('\r\n'));
   if (fullMailto.length <= 1850) {
     return fullMailto;
   }
@@ -625,10 +650,10 @@ function buildReadyReplyMailto_(params) {
     'Contra Checkout Link: [PASTE CONTRA LINK HERE]',
     '',
     'Vellex — Scripten Studio (' + STUDIO_NOTIFICATION_EMAIL + ')',
-  ].join('\n');
+  ].join('\r\n');
   return (
     'mailto:' +
-    String(params.clientEmail || '').trim() +
+    safeEmail +
     '?subject=' +
     encodeURIComponent(subject) +
     '&body=' +
@@ -646,13 +671,16 @@ function buildStudioNotificationHtml_(params) {
   const refBadge = isValidHttpUrl_(params.referenceUrl)
     ? '<a href="' +
       escapeHtml_(params.referenceUrl) +
-      '" style="color:#ff6b6b;text-decoration:underline;word-break:break-word;overflow-wrap:anywhere;">' +
+      '" style="color:#ff6b6b !important;text-decoration:underline;word-break:break-word;overflow-wrap:anywhere;">' +
       escapeHtml_(params.referenceUrl) +
       '</a>'
     : '<span style="color:#8f8889;">None provided</span>';
 
   return (
-    '<!doctype html><html><body bgcolor="#050506" style="margin:0;padding:0;background-color:#050506;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ee;">' +
+    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light">' +
+    '<style>a[x-apple-data-detectors],.ii a[href]{color:inherit !important;text-decoration:none !important;}</style>' +
+    '</head><body bgcolor="#050506" style="margin:0;padding:0;background-color:#050506;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ee;">' +
     '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="width:100%;background-color:#050506;padding:24px 12px;">' +
     '<tr><td align="center" bgcolor="#050506" style="background-color:#050506;">' +
     '<table width="640" bgcolor="#0a0708" cellspacing="0" cellpadding="0" style="max-width:640px;width:100%;background-color:#0a0708;border:1px solid #3a1216;border-top:3px solid #e61919;border-collapse:collapse;">' +
@@ -692,7 +720,7 @@ function buildStudioNotificationHtml_(params) {
     '</td></tr>' +
     '<tr><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Email</td><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;word-break:break-word;overflow-wrap:anywhere;"><a href="mailto:' +
     escapeHtml_(params.clientEmail) +
-    '" style="color:#34d399;text-decoration:none;font-weight:600;">' +
+    '" style="color:#34d399 !important;text-decoration:none;font-weight:600;">' +
     escapeHtml_(params.clientEmail) +
     '</a></td></tr>' +
     '<tr><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#a89e9e;">Category &amp; Tier</td><td bgcolor="#050506" style="background-color:#050506;padding:8px 12px;border-bottom:1px solid #1e1618;color:#f4f1ee;">' +
@@ -723,26 +751,26 @@ function buildStudioNotificationHtml_(params) {
     rowsHtml +
     '</table>' +
     '</td></tr>' +
-    // Bulletproof Table-Cell Action Buttons
+    // Bulletproof Table-Cell Action Buttons (padding on td for Classic Outlook desktop compatibility)
     '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 18px 24px;">' +
     '<table width="100%" bgcolor="#0a0708" cellspacing="0" cellpadding="0" style="width:100%;background-color:#0a0708;border-collapse:collapse;"><tr>' +
-    '<td width="49%" bgcolor="#c41414" style="width:49%;background-color:#c41414;border:1px solid #e61919;border-radius:2px;text-align:center;"><a href="https://contra.com" style="display:block;padding:11px 10px;color:#ffffff;text-align:center;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.8px;">1. CREATE CONTRA INVOICE (' +
+    '<td width="49%" bgcolor="#c41414" style="width:49%;background-color:#c41414;padding:11px 10px;border:1px solid #e61919;border-radius:2px;text-align:center;"><a href="https://contra.com" style="display:block;color:#ffffff !important;text-align:center;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.8px;">1. CREATE CONTRA INVOICE (' +
     formatUsd_(params.totalUsd) +
     ')</a></td>' +
     '<td width="2%" bgcolor="#0a0708" style="width:2%;background-color:#0a0708;"></td>' +
-    '<td width="49%" bgcolor="#0d231b" style="width:49%;background-color:#0d231b;border:1px solid #34d399;border-radius:2px;text-align:center;"><a href="' +
+    '<td width="49%" bgcolor="#0d231b" style="width:49%;background-color:#0d231b;padding:11px 10px;border:1px solid #34d399;border-radius:2px;text-align:center;"><a href="' +
     escapeHtml_(replyStudioUrl) +
-    '" style="display:block;padding:11px 10px;color:#34d399;text-align:center;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.8px;">2. WEBSITE REPLY CARD (COPY)</a></td>' +
+    '" style="display:block;color:#34d399 !important;text-align:center;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.8px;">2. WEBSITE REPLY CARD (COPY)</a></td>' +
     '</tr></table>' +
     '<table width="100%" bgcolor="#0a0708" cellspacing="0" cellpadding="0" style="width:100%;background-color:#0a0708;margin-top:8px;border-collapse:collapse;"><tr>' +
-    '<td bgcolor="#120d0e" style="background-color:#120d0e;border:1px solid #3c262a;border-radius:2px;text-align:center;"><a href="' +
+    '<td bgcolor="#120d0e" style="background-color:#120d0e;padding:10px 12px;border:1px solid #3c262a;border-radius:2px;text-align:center;"><a href="' +
     escapeHtml_(readyMailtoHref) +
-    '" style="display:block;padding:10px 12px;color:#f4f1ee;text-align:center;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.9px;">OR: AUTO-FILL PLAIN REPLY TO ' +
-    escapeHtml_(params.clientName).toUpperCase() +
+    '" style="display:block;color:#f4f1ee !important;text-align:center;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.9px;">OR: AUTO-FILL PLAIN REPLY TO ' +
+    escapeHtml_(String(params.clientName || 'CLIENT').toUpperCase()) +
     '</a></td>' +
     '</tr></table>' +
     '</td></tr>' +
-    // Booth Script Panel (table-based for Outlook Word parity)
+    // Booth Script Panel (explicit <br> newlines for Outlook Word parity)
     '<tr><td bgcolor="#0a0708" style="background-color:#0a0708;padding:0 24px 22px 24px;">' +
     '<table width="100%" bgcolor="#050506" cellspacing="0" cellpadding="0" style="width:100%;background-color:#050506;border-left:3px solid #34d399;border-collapse:collapse;"><tr>' +
     '<td bgcolor="#050506" style="background-color:#050506;padding:12px 14px;word-break:break-word;overflow-wrap:anywhere;">' +
@@ -752,12 +780,12 @@ function buildStudioNotificationHtml_(params) {
     escapeHtml_(params.estDurationLabel || '00:00') +
     ')</div>' +
     (params.pronunciationNotes
-      ? '<div style="color:#ffd480;font-size:11.5px;margin-bottom:8px;"><strong>Notes:</strong> ' +
+      ? '<div style="color:#ffd480;font-size:11.5px;margin-bottom:8px;word-break:break-word;overflow-wrap:anywhere;"><strong>Notes:</strong> ' +
         escapeHtml_(params.pronunciationNotes) +
         '</div>'
       : '') +
-    '<div style="color:#e6e2e0;font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;">' +
-    escapeHtml_(String(params.scriptText || 'No script provided — check notes or follow up via email.').slice(0, 32000)) +
+    '<div style="color:#e6e2e0;font-size:12.5px;line-height:1.6;word-break:break-word;overflow-wrap:anywhere;">' +
+    formatPreWrapHtml_(String(params.scriptText || 'No script provided — check notes or follow up via email.').slice(0, 35000)) +
     '</div>' +
     '</td></tr></table>' +
     '</td></tr>' +
@@ -796,6 +824,37 @@ function jsonOut_(obj) {
   );
 }
 
+function updateOrderStatus_(sheet, expectedRowIdx, invoiceId, statusText) {
+  try {
+    const cleanExpected = sanitizeSheetCell_(invoiceId, 40).trim();
+    const rawExpected = String(invoiceId || '').trim();
+    const lastRow = sheet.getLastRow();
+    let verifiedRow = 0;
+    if (expectedRowIdx >= 2 && expectedRowIdx <= lastRow) {
+      const colVal = String(sheet.getRange(expectedRowIdx, 2).getValue() || '').trim();
+      if (colVal === cleanExpected || colVal === rawExpected) {
+        verifiedRow = expectedRowIdx;
+      }
+    }
+    if (!verifiedRow && lastRow >= 2) {
+      const startRow = Math.max(2, lastRow - 40);
+      const colVals = sheet.getRange(startRow, 2, lastRow - startRow + 1, 1).getValues();
+      for (let i = colVals.length - 1; i >= 0; i--) {
+        const cellVal = String(colVals[i][0] || '').trim();
+        if (cellVal === cleanExpected || cellVal === rawExpected) {
+          verifiedRow = startRow + i;
+          break;
+        }
+      }
+    }
+    if (verifiedRow) {
+      sheet.getRange(verifiedRow, 16).setValue(statusText);
+    }
+  } catch (ignoreStatusErr) {
+    // Ignore secondary status update errors
+  }
+}
+
 function doPost(e) {
   try {
     if (!checkRateLimit_()) {
@@ -822,61 +881,108 @@ function doPost(e) {
       return jsonOut_({ ok: false, error: 'invalid_email' });
     }
 
+    const totalUsd = Number(data.studioTotalUsd);
+    if (!Number.isFinite(totalUsd) || totalUsd < 120 || totalUsd > 100000) {
+      return jsonOut_({ ok: false, error: 'invalid_total' });
+    }
+
+    const lineItems = Array.isArray(data.lineItems) ? data.lineItems : [];
+    if (lineItems.length > 0) {
+      let itemSum = 0;
+      for (var li = 0; li < lineItems.length; li++) {
+        var amt = Number(lineItems[li] && lineItems[li].amountUsd ? lineItems[li].amountUsd : 0);
+        if (!Number.isFinite(amt) || amt < 0 || amt > 100000) {
+          return jsonOut_({ ok: false, error: 'invalid_total' });
+        }
+        itemSum += amt;
+      }
+      if (Math.abs(itemSum - totalUsd) > 1) {
+        return jsonOut_({ ok: false, error: 'invalid_total' });
+      }
+    }
+
     const invoiceIdClean = String(data.invoiceId || '').trim().slice(0, 40);
+    if (!invoiceIdClean) {
+      return jsonOut_({ ok: false, error: 'invalid_invoice_id' });
+    }
     const nonceClean = String(data.challengeNonce || '').trim().slice(0, 80);
     const nonceKey = nonceClean ? 'used_nonce_' + nonceClean.replace(/[^A-Za-z0-9_-]/g, '_') : '';
-    const invKey = invoiceIdClean ? 'used_inv_' + invoiceIdClean.replace(/[^A-Za-z0-9_-]/g, '_') : '';
+    const invKey = 'used_inv_' + invoiceIdClean.replace(/[^A-Za-z0-9_-]/g, '_');
 
+    const rawBilledWords = Number(project.billedWords);
+    const safeBilledWords = Number.isFinite(rawBilledWords)
+      ? Math.max(0, Math.min(25000, Math.round(rawBilledWords)))
+      : 0;
+    const rawScriptWords = Number(project.scriptWordCount);
+    const safeScriptWords = Number.isFinite(rawScriptWords)
+      ? Math.max(0, Math.min(25000, Math.round(rawScriptWords)))
+      : safeBilledWords;
+    const rawTracks = Number(project.tracks);
+    const safeTracks = Number.isFinite(rawTracks)
+      ? Math.max(1, Math.min(20, Math.round(rawTracks)))
+      : 1;
+
+    const cleanProjectTitle = String(project.title || 'Project').replace(/[\r\n]/g, ' ').slice(0, 140);
+    const cleanClientName = String(client.name || 'Client').replace(/[\r\n]/g, ' ').slice(0, 100);
+    const cleanIssueDate = String(data.issueDate || new Date().toISOString().slice(0, 10)).slice(0, 40);
+
+    const orderView = {
+      invoiceId: invoiceIdClean,
+      issueDate: cleanIssueDate,
+      totalUsd: totalUsd,
+      clientName: cleanClientName,
+      clientEmail: clientEmail,
+      company: String(client.company || '').trim(),
+      vatOrTaxId: String(client.vatOrTaxId || '').trim(),
+      signatureDataUrl: String(client.signatureDataUrl || '').trim(),
+      projectTitle: cleanProjectTitle,
+      category: String(project.category || '').trim(),
+      audienceSize: String(project.audienceSize || 'Standard').trim(),
+      tone: String(project.tone || 'Neutral English').trim(),
+      format: String(project.format || '48kHz / 24-Bit WAV + MP3').trim().slice(0, 70),
+      licensing: String(project.licensing || 'Standard Included').trim().slice(0, 90),
+      billedWords: safeBilledWords,
+      scriptWordCount: safeScriptWords,
+      estDurationLabel: String(project.estDurationLabel || '00:00').trim().slice(0, 20),
+      tracks: safeTracks,
+      deliveryDate: String(project.deliveryDate || '').trim().slice(0, 24),
+      turnaround: String(project.turnaround || '').trim().slice(0, 40),
+      pronunciationNotes: String(project.pronunciationNotes || '').trim(),
+      referenceUrl: String(project.referenceUrl || '').trim(),
+      scriptText: String(project.scriptText || '').trim(),
+      lineItems: lineItems,
+    };
+
+    let sheet;
+    let targetRowIdx = 0;
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(8000)) {
       return jsonOut_({ ok: false, error: 'server_busy' });
     }
     try {
       const reqCache = CacheService.getScriptCache();
-      if ((nonceKey && reqCache.get(nonceKey)) || (invKey && reqCache.get(invKey))) {
+      if (invKey && reqCache.get(invKey)) {
+        // Idempotent retry: same invoice was already committed; let client Retry Sync recover cleanly
+        return jsonOut_({ ok: true, invoiceId: invoiceIdClean, deduplicated: true });
+      }
+      if (nonceKey && reqCache.get(nonceKey)) {
         return jsonOut_({ ok: false, error: 'duplicate_submission' });
       }
-      if (nonceKey) reqCache.put(nonceKey, '1', 21600);
-      if (invKey) reqCache.put(invKey, '1', 21600);
 
-      const totalUsd = Number(data.studioTotalUsd || 0);
-      if (!Number.isFinite(totalUsd) || totalUsd < 0 || totalUsd > 100000) {
-        return jsonOut_({ ok: false, error: 'invalid_total' });
+      sheet = getOrCreateOrdersSheet_();
+      const lastRow = sheet.getLastRow();
+      if (lastRow > 1) {
+        const checkStart = Math.max(2, lastRow - 120);
+        const recentIds = sheet.getRange(checkStart, 2, lastRow - checkStart + 1, 1).getValues();
+        for (var rIdx = 0; rIdx < recentIds.length; rIdx++) {
+          if (String(recentIds[rIdx][0] || '').trim() === invoiceIdClean) {
+            if (invKey) reqCache.put(invKey, '1', 21600);
+            return jsonOut_({ ok: true, invoiceId: invoiceIdClean, deduplicated: true });
+          }
+        }
       }
 
-      const cleanProjectTitle = String(project.title || 'Project').replace(/[\r\n]/g, ' ').slice(0, 120);
-      const cleanClientName = String(client.name || 'Client').replace(/[\r\n]/g, ' ').slice(0, 100);
-      const cleanIssueDate = String(data.issueDate || new Date().toISOString().slice(0, 10)).slice(0, 40);
-
-      const orderView = {
-        invoiceId: invoiceIdClean,
-        issueDate: cleanIssueDate,
-        totalUsd: totalUsd,
-        clientName: cleanClientName,
-        clientEmail: clientEmail,
-        company: String(client.company || '').trim(),
-        vatOrTaxId: String(client.vatOrTaxId || '').trim(),
-        signatureDataUrl: String(client.signatureDataUrl || '').trim(),
-        projectTitle: cleanProjectTitle,
-        category: String(project.category || '').trim(),
-        audienceSize: String(project.audienceSize || 'Standard').trim(),
-        tone: String(project.tone || 'Neutral English').trim(),
-        format: String(project.format || '48kHz / 24-Bit WAV + MP3').trim().slice(0, 70),
-        licensing: String(project.licensing || 'Standard Included').trim().slice(0, 90),
-        billedWords: Number(project.billedWords || 0),
-        scriptWordCount: Number(project.scriptWordCount || project.billedWords || 0),
-        estDurationLabel: String(project.estDurationLabel || '00:00').trim().slice(0, 20),
-        tracks: Number(project.tracks || 1),
-        deliveryDate: String(project.deliveryDate || '').trim().slice(0, 24),
-        turnaround: String(project.turnaround || '').trim().slice(0, 40),
-        pronunciationNotes: String(project.pronunciationNotes || '').trim(),
-        referenceUrl: String(project.referenceUrl || '').trim(),
-        scriptText: String(project.scriptText || '').trim(),
-        lineItems: Array.isArray(data.lineItems) ? data.lineItems : [],
-      };
-
-      const sheet = getOrCreateOrdersSheet_();
-      const targetRowIdx = sheet.getLastRow() + 1;
+      targetRowIdx = lastRow + 1;
       sheet.appendRow([
         new Date().toISOString(),
         sanitizeSheetCell_(invoiceIdClean, 40),
@@ -897,113 +1003,148 @@ function doPost(e) {
         sanitizeSheetCell_(data.briefText || '', 45000),
       ]);
 
-      const attachments = [];
+      // Burn dedup markers strictly after Sheet persistence succeeds
+      if (nonceKey) reqCache.put(nonceKey, '1', 21600);
+      if (invKey) reqCache.put(invKey, '1', 21600);
+    } finally {
+      lock.releaseLock();
+    }
+
+    const attachments = [];
+    try {
+      attachments.push(buildServerStatementPdf_(orderView));
+    } catch (primaryPdfErr) {
       try {
-        attachments.push(buildServerStatementPdf_(orderView));
-      } catch (ignorePdfErr) {
-        // Proceed with branded HTML emails even if PDF conversion skips
+        const safeName =
+          'Scripten-Studio-Invoice-' + invoiceIdClean.replace(/[^A-Za-z0-9_-]/g, '') + '.pdf';
+        const minHtml =
+          '<html><body style="font-family:Helvetica,Arial,sans-serif;padding:24px;"><h2>Vellex &middot; Scripten Studio Invoice</h2><p>Ref: ' +
+          escapeHtml_(invoiceIdClean) +
+          '</p><p>Client: ' +
+          escapeHtml_(cleanClientName) +
+          ' (' +
+          escapeHtml_(clientEmail) +
+          ')</p><p>Project: ' +
+          escapeHtml_(cleanProjectTitle) +
+          '</p><p>Studio Net Total: ' +
+          formatUsd_(totalUsd) +
+          ' USD</p><p>Due: ' +
+          escapeHtml_(orderView.deliveryDate) +
+          '</p></body></html>';
+        attachments.push(Utilities.newBlob(minHtml, 'text/html', safeName).getAs('application/pdf').setName(safeName));
+      } catch (ignoreFallbackPdfErr) {
+        // Proceed cleanly without corrupt empty attachment
       }
+    }
 
-      const studioSubject =
-        'New Order · ' + invoiceIdClean + ' (' + formatUsd_(totalUsd) + ' USD) — ' + cleanProjectTitle;
-      const studioPlain = [
-        'New Voiceover Commission — ' + invoiceIdClean,
-        'Project: ' + cleanProjectTitle,
-        'Client: ' + cleanClientName + ' <' + clientEmail + '>',
-        'Company: ' + (orderView.company || 'Independent Client'),
-        'Studio Net Total: ' + formatUsd_(totalUsd) + ' USD',
-        'Delivery Due: ' + orderView.deliveryDate + ' (' + orderView.turnaround + ')',
-        '',
-        String(data.briefText || '').slice(0, 45000),
-      ].join('\n');
+    const studioSubject =
+      'New Order · ' + invoiceIdClean + ' (' + formatUsd_(totalUsd) + ' USD) — ' + cleanProjectTitle;
+    const studioPlain = [
+      'New Voiceover Commission — ' + invoiceIdClean,
+      'Project: ' + cleanProjectTitle,
+      'Client: ' + cleanClientName + ' <' + clientEmail + '>',
+      'Company: ' + (orderView.company || 'Independent Client'),
+      'Studio Net Total: ' + formatUsd_(totalUsd) + ' USD',
+      'Delivery Due: ' + orderView.deliveryDate + ' (' + orderView.turnaround + ')',
+      '',
+      String(data.briefText || '').slice(0, 45000),
+    ].join('\n');
 
+    let studioMailFailed = false;
+    try {
+      sendBrandedEmail_(
+        STUDIO_NOTIFICATION_EMAIL,
+        studioSubject,
+        studioPlain,
+        buildStudioNotificationHtml_(orderView),
+        {
+          replyTo: clientEmail,
+          name: 'Scripten Studio Orders',
+          attachments: attachments,
+        }
+      );
+    } catch (studioMailErr) {
+      studioMailFailed = true;
+      updateOrderStatus_(sheet, targetRowIdx, invoiceIdClean, 'LOGGED · STUDIO EMAIL ERROR');
+    }
+
+    const clientSubject =
+      'Order Received: ' + cleanProjectTitle + ' (' + invoiceIdClean + ') — Vellex · Scripten Studio';
+    const clientPlain = [
+      'Hi ' + cleanClientName + ',',
+      '',
+      'Thank you for confirming your voiceover brief with Vellex · Scripten Studio (' + invoiceIdClean + ').',
+      'Project: ' + cleanProjectTitle,
+      'Studio Net Total: ' + formatUsd_(totalUsd) + ' USD',
+      'Target Delivery: ' + orderView.deliveryDate + ' (' + orderView.turnaround + ')',
+      '',
+      'We have received your booking & script details and are reviewing booth availability now — we will email your secure Contra checkout link shortly from ' +
+        STUDIO_NOTIFICATION_EMAIL +
+        '.',
+      '',
+      'Vellex · Scripten Studio',
+      STUDIO_NOTIFICATION_EMAIL + ' | ' + SITE_ORIGIN_URL,
+    ].join('\n');
+    const clientHtml = buildClientEmailHtml_(orderView);
+
+    let outlookWebhookDispatched = false;
+    const makeWebhookUrl = String(props.getProperty('MAKE_WEBHOOK_URL') || '').trim();
+    if (/^https:\/\/[a-z0-9.-]+\//i.test(makeWebhookUrl)) {
+      const statusSuffix = studioMailFailed ? ' (STUDIO EMAIL ERROR)' : '';
       try {
-        sendBrandedEmail_(
-          STUDIO_NOTIFICATION_EMAIL,
-          studioSubject,
-          studioPlain,
-          buildStudioNotificationHtml_(orderView),
-          {
-            replyTo: clientEmail,
-            name: 'Scripten Studio Orders',
-            attachments: attachments,
-          }
+        const pdfBlob = attachments.length > 0 ? attachments[0] : null;
+        const makePayload = {
+          to: clientEmail,
+          clientName: cleanClientName,
+          invoiceId: invoiceIdClean,
+          projectTitle: cleanProjectTitle,
+          totalUsd: totalUsd,
+          deliveryDate: orderView.deliveryDate,
+          turnaround: orderView.turnaround,
+          subject: clientSubject,
+          htmlBody: clientHtml,
+          textBody: clientPlain,
+          pdfFileName: pdfBlob
+            ? pdfBlob.getName()
+            : 'Scripten-Studio-Invoice-' + invoiceIdClean.replace(/[^A-Za-z0-9_-]/g, '') + '.pdf',
+          pdfBase64: pdfBlob ? Utilities.base64Encode(pdfBlob.getBytes()) : '',
+        };
+        const makeRes = UrlFetchApp.fetch(makeWebhookUrl, {
+          method: 'post',
+          contentType: 'application/json',
+          payload: JSON.stringify(makePayload),
+          muteHttpExceptions: true,
+        });
+        const makeCode = makeRes.getResponseCode();
+        if (makeCode >= 200 && makeCode < 300) {
+          outlookWebhookDispatched = true;
+          updateOrderStatus_(
+            sheet,
+            targetRowIdx,
+            invoiceIdClean,
+            'CONFIRMED ORDER · OUTLOOK AUTO-RECEIPT SENT' + statusSuffix
+          );
+        } else {
+          updateOrderStatus_(
+            sheet,
+            targetRowIdx,
+            invoiceIdClean,
+            'CONFIRMED ORDER · OUTLOOK WEBHOOK HTTP ' + makeCode + statusSuffix
+          );
+        }
+      } catch (makeErr) {
+        updateOrderStatus_(
+          sheet,
+          targetRowIdx,
+          invoiceIdClean,
+          'CONFIRMED ORDER · OUTLOOK WEBHOOK FAILED' + statusSuffix
         );
-      } catch (studioMailErr) {
-        try {
-          sheet.getRange(targetRowIdx, 16).setValue('LOGGED · STUDIO EMAIL QUOTA EXCEEDED');
-        } catch (ignoreCellErr) {
-          // Ignore secondary status update errors
-        }
       }
+    }
 
-      const clientSubject =
-        'Order Received: ' + cleanProjectTitle + ' (' + invoiceIdClean + ') — Vellex · Scripten Studio';
-      const clientPlain = [
-        'Hi ' + cleanClientName + ',',
-        '',
-        'Thank you for confirming your voiceover brief with Vellex · Scripten Studio (' + invoiceIdClean + ').',
-        'Project: ' + cleanProjectTitle,
-        'Studio Net Total: ' + formatUsd_(totalUsd) + ' USD',
-        'Target Delivery: ' + orderView.deliveryDate + ' (' + orderView.turnaround + ')',
-        '',
-        'We have received your booking & script details and are reviewing booth availability now — we will email your secure Contra checkout link shortly from ' +
-          STUDIO_NOTIFICATION_EMAIL +
-          '.',
-        '',
-        'Vellex · Scripten Studio',
-        STUDIO_NOTIFICATION_EMAIL + ' | ' + SITE_ORIGIN_URL,
-      ].join('\n');
-      const clientHtml = buildClientEmailHtml_(orderView);
-
-      let outlookWebhookDispatched = false;
-      const makeWebhookUrl = String(props.getProperty('MAKE_WEBHOOK_URL') || '').trim();
-      if (/^https:\/\/[a-z0-9.-]+\//i.test(makeWebhookUrl)) {
-        try {
-          const pdfBlob = attachments.length > 0 ? attachments[0] : null;
-          const makePayload = {
-            to: clientEmail,
-            clientName: cleanClientName,
-            invoiceId: invoiceIdClean,
-            projectTitle: cleanProjectTitle,
-            totalUsd: totalUsd,
-            deliveryDate: orderView.deliveryDate,
-            turnaround: orderView.turnaround,
-            subject: clientSubject,
-            htmlBody: clientHtml,
-            textBody: clientPlain,
-            pdfFileName: pdfBlob
-              ? pdfBlob.getName()
-              : 'Scripten-Studio-Invoice-' + invoiceIdClean.replace(/[^A-Za-z0-9_-]/g, '') + '.pdf',
-            pdfBase64: pdfBlob ? Utilities.base64Encode(pdfBlob.getBytes()) : '',
-          };
-          const makeRes = UrlFetchApp.fetch(makeWebhookUrl, {
-            method: 'post',
-            contentType: 'application/json',
-            payload: JSON.stringify(makePayload),
-            muteHttpExceptions: true,
-          });
-          const makeCode = makeRes.getResponseCode();
-          if (makeCode >= 200 && makeCode < 300) {
-            outlookWebhookDispatched = true;
-            try {
-              sheet.getRange(targetRowIdx, 16).setValue('CONFIRMED ORDER · OUTLOOK AUTO-RECEIPT SENT');
-            } catch (ignoreSheetStatusErr) {
-              // Ignore secondary status update errors
-            }
-          }
-        } catch (ignoreMakeErr) {
-          // Never allow Outlook bridge errors to fail confirmed booking
-        }
-      }
-
-      if (
-        !outlookWebhookDispatched &&
-        SEND_CLIENT_RECEIPT_EMAIL &&
-        MailApp.getRemainingDailyQuota() > 20 &&
-        canSendClientReceiptToday_()
-      ) {
-        try {
+    if (!outlookWebhookDispatched && SEND_CLIENT_RECEIPT_EMAIL) {
+      try {
+        if (MailApp.getRemainingDailyQuota() > 20 && canSendClientReceiptToday_()) {
           sendBrandedEmail_(
             clientEmail,
             clientSubject,
@@ -1015,15 +1156,13 @@ function doPost(e) {
               attachments: attachments,
             }
           );
-        } catch (ignoreClientEmailErr) {
-          // Never allow client receipt failures to roll back a confirmed order
         }
+      } catch (ignoreClientEmailErr) {
+        // Never allow client receipt failures to roll back a confirmed order
       }
-
-      return jsonOut_({ ok: true, invoiceId: invoiceIdClean });
-    } finally {
-      lock.releaseLock();
     }
+
+    return jsonOut_({ ok: true, invoiceId: invoiceIdClean });
   } catch (err) {
     return jsonOut_({ ok: false, error: 'server_error' });
   }

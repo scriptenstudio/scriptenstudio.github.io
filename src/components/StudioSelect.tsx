@@ -289,11 +289,11 @@ export function StudioSelect<T extends string>({
         }`}
       >
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs font-medium text-[#F4F1EE] sm:text-sm">
+          <span className="block text-xs font-medium leading-snug text-[#F4F1EE] sm:text-sm">
             {selected.label}
           </span>
           {selected.sublabel && (
-            <span className="mt-0.5 hidden truncate text-[10.5px] text-[#A89E9E] sm:block">
+            <span className="mt-0.5 hidden text-[10.5px] leading-snug text-[#A89E9E] sm:block sm:line-clamp-1">
               {selected.sublabel}
             </span>
           )}

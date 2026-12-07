@@ -49,7 +49,8 @@ export async function warmSilentChallenge(forceFresh = false): Promise<SilentCha
     return inflightChallenge;
   }
 
-  inflightChallenge = (async (): Promise<SilentChallengeState> => {
+  let jobPromise: Promise<SilentChallengeState> | null = null;
+  jobPromise = (async (): Promise<SilentChallengeState> => {
     try {
       const res = await fetch(CHALLENGE_ENDPOINT, {
         method: 'GET',
@@ -92,11 +93,14 @@ export async function warmSilentChallenge(forceFresh = false): Promise<SilentCha
       cachedChallenge = edgeState;
       return edgeState;
     } finally {
-      inflightChallenge = null;
+      if (inflightChallenge === jobPromise) {
+        inflightChallenge = null;
+      }
     }
   })();
 
-  return inflightChallenge;
+  inflightChallenge = jobPromise;
+  return jobPromise;
 }
 
 async function solveWithFallbackChunks(basePrefix: string, difficulty: number): Promise<string> {
