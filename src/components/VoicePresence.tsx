@@ -16,6 +16,40 @@ export function VoicePresence() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FF4D4D]">
             02 &nbsp;·&nbsp; VOCAL PROFILE &amp; SPECS &nbsp;·&nbsp; VELLEX
           </p>
+
+          <figure className="group relative mt-6 max-w-[300px] overflow-hidden border border-[#2A1416] bg-[#0B0B0D] lg:max-w-none">
+            <div className="relative aspect-square w-full overflow-hidden">
+              <img
+                src="/brand/vellex-highlights.jpg"
+                alt="Vellex — Principal Voice Artist at Vellex · Scripten Studio"
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050506]/90 via-[#050506]/10 to-transparent"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/[0.06]"
+              />
+            </div>
+
+            <figcaption className="border-t border-[#2A1416] bg-[#08080A] px-4 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#F4F1EE]">
+                  VELLEX
+                </span>
+                <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#FF4D4D]">
+                  PRINCIPAL VOICE
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] tracking-[0.04em] text-[#A89E9E]">
+                Neutral English · 48kHz / 24-Bit Studio Master
+              </p>
+            </figcaption>
+          </figure>
         </div>
 
         <div className="lg:col-span-8">
