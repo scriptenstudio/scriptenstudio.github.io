@@ -68,17 +68,17 @@ export function VoicePresence() {
           />
 
           <p className="mt-6 text-sm leading-relaxed text-[#A89E9E] sm:text-base">
-            The video reels above showcase Vellex inside finished festival, commercial, and film
-            productions. Every studio session delivers the pure isolated Neutral / Transatlantic
-            English vocal track only — cleaned, de-breathed, and mastered in Adobe Audition with
-            zero music beds or SFX baked in (optional timed sync to your video cut available).
+            The productions above showcase Vellex inside finished festival, commercial, and film
+            productions. Every studio session delivers the pure isolated Rounded Deep English
+            vocal track only — cleaned, de-breathed, and mastered in Adobe Audition with zero
+            music beds or SFX baked in (optional timed sync to your video cut available).
           </p>
 
           <dl className="mt-8 border-t cinema-rule">
             {[
               [
                 'Accent & Vocal Profile',
-                'Neutral / Transatlantic International English · Deep natural baritone',
+                'Rounded International English · Warm, deep studio baritone',
               ],
               [
                 'Core Studio Delivery',

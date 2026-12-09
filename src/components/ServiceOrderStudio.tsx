@@ -1811,7 +1811,7 @@ export function ServiceOrderStudio() {
                                     ],
                                   ]
                                 : []),
-                              ['Accent & Tone', `Neutral English · ${selectedTone.label}`],
+                              ['Accent & Tone', `Rounded Deep English · ${selectedTone.label}`],
                               ['Audio Format', selectedFormat.label],
                               ['Licensing', quote.usageTier.label],
                               [
@@ -2284,7 +2284,7 @@ export function ServiceOrderStudio() {
                                     : ''}
                                 </p>
                                 <p className="break-words text-[11px] text-[#4A4A55]">
-                                  Accent &amp; Tone: Neutral English · {generatedInvoice.snapshot.toneLabel}
+                                  Accent &amp; Tone: Rounded Deep English · {generatedInvoice.snapshot.toneLabel}
                                 </p>
                                 <p className="break-words text-[11px] text-[#4A4A55]">
                                   {generatedInvoice.snapshot.formatLabel}

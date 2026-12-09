@@ -133,8 +133,8 @@ export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | n
       geom.dockLeft = Math.round(rightAnchor - geom.dockW);
 
       // Swipe tabs ALL THE WAY TO FAR LEFT (`A9SA LYASAR`) into the exact X slot vacated by SCRIPTEN wordmark!
-      let swipeDist = vw >= 640 ? 640 : 120;
-      if (brandEl && navEl) {
+      let swipeDist = vw >= 1024 ? 640 : 0;
+      if (vw >= 1024 && brandEl && navEl) {
         swipeDist = Math.max(0, Math.round(navEl.offsetLeft - brandEl.offsetLeft));
       }
       const barMaxW = Math.max(48, Math.round(geom.dockLeft - 10));
@@ -236,9 +236,10 @@ export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | n
         ? clamp01(-heroRect.top / Math.max(200, heroRect.height * 0.8))
         : 0;
 
-      tgt.dock = clamp01(sy / dockScrollSpan);
-      tgt.dissolve = clamp01((tgt.dock - 0.34) / 0.52);
-      tgt.swipe = clamp01((tgt.dock - 0.28) / 0.62);
+      const isDesktopDock = window.innerWidth >= 1024;
+      tgt.dock = isDesktopDock ? clamp01(sy / dockScrollSpan) : 0;
+      tgt.dissolve = isDesktopDock ? clamp01((tgt.dock - 0.34) / 0.52) : 0;
+      tgt.swipe = isDesktopDock ? clamp01((tgt.dock - 0.28) / 0.62) : 0;
 
       if (tgt.page >= 0.992 && refuseVel < 0.05 && cur.page < 0.985) {
         refuseVel = 0.85;
@@ -284,7 +285,7 @@ export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | n
       if (refuseVel < 0.008) refuseVel = 0;
       diff += Math.abs(refuseVel) + Math.abs(cur.refuse);
 
-      const nowDissolved = cur.dissolve >= 0.72;
+      const nowDissolved = window.innerWidth >= 1024 && cur.dissolve >= 0.72;
       setBrandDissolved((prev) => (prev === nowDissolved ? prev : nowDissolved));
       applyVars();
       applyEmblemTransform();
@@ -293,7 +294,7 @@ export function useScrollDrivers(emblemElRef: React.RefObject<HTMLDivElement | n
         raf = requestAnimationFrame(tick);
       } else {
         cur.refuse = 0;
-        const settledDissolved = cur.dissolve >= 0.72;
+        const settledDissolved = window.innerWidth >= 1024 && cur.dissolve >= 0.72;
         setBrandDissolved((prev) => (prev === settledDissolved ? prev : settledDissolved));
         applyVars();
         applyEmblemTransform();

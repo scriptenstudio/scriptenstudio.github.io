@@ -1183,7 +1183,7 @@ export function CinemaVideoModal({
                 <button
                   type="button"
                   onClick={() => onNavigate(prevReel)}
-                  aria-label={`Previous reel: ${prevReel.title}`}
+                  aria-label={`Previous work: ${prevReel.title}`}
                   className="flex h-11 w-11 items-center justify-center border border-white/15 text-[#A89E9E] transition-colors hover:border-[#E61919] hover:text-[#F4F1EE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -1191,7 +1191,7 @@ export function CinemaVideoModal({
                 <button
                   type="button"
                   onClick={() => onNavigate(nextReel)}
-                  aria-label={`Next reel: ${nextReel.title}`}
+                  aria-label={`Next work: ${nextReel.title}`}
                   className="flex h-11 w-11 items-center justify-center border border-white/15 text-[#A89E9E] transition-colors hover:border-[#E61919] hover:text-[#F4F1EE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
                 >
                   <ChevronRight className="h-4 w-4" />
@@ -1223,7 +1223,7 @@ export function CinemaVideoModal({
                 onClick={togglePlayPause}
                 onError={() => {
                   setIsPlaying(false);
-                  setMediaError('Could not play this MP4 reel in your browser.');
+                  setMediaError('Could not play this MP4 demo in your browser.');
                 }}
                 autoPlay
                 loop
@@ -1371,7 +1371,7 @@ export function CinemaVideoModal({
             <button
               type="button"
               onClick={() => onNavigate(prevReel)}
-              aria-label={`Previous reel mobile: ${prevReel.title}`}
+              aria-label={`Previous work mobile: ${prevReel.title}`}
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 border border-white/15 px-3 text-[11px] uppercase tracking-wider text-[#A89E9E] transition-colors hover:border-[#E61919] hover:text-[#F4F1EE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -1405,7 +1405,7 @@ export function CinemaVideoModal({
             <button
               type="button"
               onClick={() => onNavigate(nextReel)}
-              aria-label={`Next reel mobile: ${nextReel.title}`}
+              aria-label={`Next work mobile: ${nextReel.title}`}
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 border border-white/15 px-3 text-[11px] uppercase tracking-wider text-[#A89E9E] transition-colors hover:border-[#E61919] hover:text-[#F4F1EE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
             >
               <span>Next</span>

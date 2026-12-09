@@ -23,7 +23,7 @@ export function Masthead({ activeSection, brandDissolved = false }: MastheadProp
         href="#work"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-[60] focus:rounded-[2px] focus:border focus:border-[#E61919] focus:bg-[#050506] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
       >
-        Skip to voice reels
+        Skip to selected work
       </a>
 
       {/* Header bottom hairline broken cleanly across the docked S horizontal footprint */}

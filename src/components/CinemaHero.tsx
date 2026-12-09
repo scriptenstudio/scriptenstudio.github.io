@@ -67,24 +67,28 @@ export function CinemaHero({ onPlayFeatured, isModalOpen }: CinemaHeroProps) {
             muted
             loop
             playsInline
-            preload="metadata"
+            preload="auto"
             poster="/posters/hero-stage-bg.webp"
             src="/video/hero-stage-bg.mp4"
-            className="h-full w-full object-cover object-center opacity-[0.46] grayscale"
+            className="h-full w-full object-cover object-center opacity-[0.68] contrast-[1.06]"
           />
         ) : (
           <img
             src="/posters/hero-stage-bg.webp"
             alt=""
-            className="h-full w-full object-cover object-center opacity-[0.46] grayscale"
+            className="h-full w-full object-cover object-center opacity-[0.68] contrast-[1.06]"
           />
         )}
       </div>
 
-      {/* Subtle left-edge readability feather so display headline pops over stage lights */}
+      {/* Balanced optical scrim: rich deep blacks above/below text while preserving crisp crowd depth */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-r from-[#050506]/60 via-transparent to-transparent"
+        className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-b from-[#050506]/82 via-[#050506]/36 to-[#050506]/95"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-r from-[#050506]/68 via-[#050506]/24 to-transparent"
       />
 
       <div className="relative z-10 mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-6 px-4 sm:gap-10 sm:px-8 lg:grid-cols-12">
@@ -94,11 +98,10 @@ export function CinemaHero({ onPlayFeatured, isModalOpen }: CinemaHeroProps) {
             transform: 'translate3d(0, calc(var(--hero-p, 0) * -28px), 0)',
           }}
         >
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#A89E9E] sm:text-[11px]">
-                VELLEX &nbsp;·&nbsp; SCRIPTEN STUDIO
-              </p>
+          <div className="min-w-0">
+            <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#A89E9E] sm:text-[11px]">
+              VELLEX &nbsp;·&nbsp; SCRIPTEN STUDIO
+            </p>
 
               <h1
                 className="font-display mt-2.5 font-medium tracking-[-0.025em] text-[#F4F1EE] sm:mt-4"
@@ -121,25 +124,20 @@ export function CinemaHero({ onPlayFeatured, isModalOpen }: CinemaHeroProps) {
                   Ads, Documentaries <span className="text-[#E61919]">&amp;</span> Mainstage Intros.
                 </span>
               </h1>
-            </div>
 
-            <div id="hero-mobile-slot-anchor" className="shrink-0 lg:hidden">
-              <div
-                id="hero-logo-slot-mobile"
-                aria-hidden="true"
-                className="h-[118px] w-[76px] sm:h-[180px] sm:w-[115px]"
-              />
+            <div id="hero-mobile-slot-anchor" className="hidden" aria-hidden="true">
+              <div id="hero-logo-slot-mobile" className="h-0 w-0" />
             </div>
           </div>
 
-          <p className="mt-5 max-w-xl text-xs leading-relaxed text-[#B8AEAC] sm:mt-5 sm:text-base">
-            Isolated studio voice tracks recorded in Neutral / Transatlantic English and mastered in
-            Adobe Audition (48kHz / 24-bit WAV &amp; MP3). Delivered pure voice-only — zero baked-in
-            music or sound effects, ready for your editor or live stage PA.
+          <p className="mt-4 max-w-xl text-[13px] leading-relaxed text-[#B8AEAC] sm:mt-5 sm:text-base">
+            Isolated studio voice tracks recorded in a warm, rounded deep English baritone and
+            mastered in Adobe Audition (48kHz / 24-bit WAV &amp; MP3). Delivered pure voice-only —
+            zero baked-in music or sound effects, ready for your editor or live stage PA.
           </p>
 
           <div
-            className="mt-4 flex flex-wrap items-center gap-3 will-change-transform sm:mt-8 sm:gap-5"
+            className="mt-5 flex flex-wrap items-center gap-2.5 will-change-transform sm:mt-8 sm:gap-4"
             style={{
               transform: 'translate3d(0, calc(var(--hero-p, 0) * 14px), 0)',
             }}
@@ -147,30 +145,23 @@ export function CinemaHero({ onPlayFeatured, isModalOpen }: CinemaHeroProps) {
             <button
               type="button"
               onClick={(e) => onPlayFeatured(featuredReel, e.currentTarget)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[2px] border border-[#E61919] bg-[#240406]/55 px-4 py-2.5 text-[11px] font-medium uppercase tracking-[0.13em] text-[#F4F1EE] transition-colors duration-300 hover:border-[#FF1A1A] hover:bg-[#C41414] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:px-5 sm:py-3 sm:text-xs"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-[#E61919] bg-[#240406]/55 px-3 py-2.5 text-[10px] font-medium uppercase tracking-[0.1em] text-[#F4F1EE] transition-colors duration-300 hover:border-[#FF1A1A] hover:bg-[#C41414] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:gap-2 sm:px-5 sm:py-3 sm:text-xs sm:tracking-[0.13em]"
             >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              <span>Play Featured Reel</span>
+              <Play className="h-3 w-3 fill-current sm:h-3.5 sm:w-3.5" />
+              <span>Play Stage Opener</span>
             </button>
 
             <a
               href="#order"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-white/20 bg-[#050506]/65 px-3.5 py-2.5 text-[11px] font-medium uppercase tracking-[0.13em] text-[#F4F1EE] transition-colors hover:border-[#E61919] hover:text-[#FF4D4D] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:px-4 sm:py-3 sm:text-xs"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-white/20 bg-[#050506]/65 px-3 py-2.5 text-[10px] font-medium uppercase tracking-[0.1em] text-[#F4F1EE] transition-colors hover:border-[#E61919] hover:text-[#FF4D4D] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:px-4 sm:py-3 sm:text-xs sm:tracking-[0.13em]"
             >
               <span>Book a Session</span>
-              <ArrowDownRight className="h-3.5 w-3.5 text-[#E61919]" />
-            </a>
-
-            <a
-              href="#work"
-              className="inline-flex min-h-[44px] items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.15em] text-[#A89E9E] transition-colors hover:text-[#F4F1EE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D] sm:text-xs"
-            >
-              <span>Browse Reels</span>
+              <ArrowDownRight className="h-3 w-3 text-[#E61919] sm:h-3.5 sm:w-3.5" />
             </a>
           </div>
 
           <p className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-medium uppercase tracking-[0.16em] text-[#A89E9E]/90 sm:mt-6 sm:text-[11px]">
-            <span className="text-[#F4F1EE]/90">Neutral English Register</span>
+            <span className="text-[#F4F1EE]/90">Rounded Deep Baritone</span>
             <span aria-hidden="true" className="text-[#E61919]">·</span>
             <span>Pure Voice (Audition Clean)</span>
             <span aria-hidden="true" className="text-[#E61919]">·</span>

@@ -25,7 +25,7 @@ export function FloatingBrandEmblem({ emblemRef, isModalOpen = false }: Floating
     <div
       ref={emblemRef}
       aria-hidden="true"
-      className={`pointer-events-none fixed left-0 top-0 z-[45] origin-top-left select-none will-change-transform ${
+      className={`pointer-events-none fixed left-0 top-0 z-[45] hidden origin-top-left select-none will-change-transform lg:block ${
         isModalOpen ? 'modal-paused' : ''
       }`}
       style={{ mixBlendMode: 'screen', opacity: 'calc(1 - var(--dock-p, 0) * 0.45)' }}

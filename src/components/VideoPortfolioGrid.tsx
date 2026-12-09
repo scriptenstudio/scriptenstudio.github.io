@@ -51,7 +51,7 @@ export function VideoPortfolioGrid({ onSelectReel }: VideoPortfolioGridProps) {
             }}
           >
             <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#A89E9E]">
-              01 &nbsp;·&nbsp; VOICE &amp; STAGE REELS
+              01 &nbsp;·&nbsp; SELECTED WORK
             </p>
             <h2
               id="work-heading"
@@ -64,7 +64,7 @@ export function VideoPortfolioGrid({ onSelectReel }: VideoPortfolioGridProps) {
 
           <div
             role="tablist"
-            aria-label="Filter video reels by category"
+            aria-label="Filter work by category"
             className="flex flex-wrap items-center gap-2 pb-1"
           >
             {REEL_CATEGORIES.map((tab, idx) => {
@@ -127,7 +127,7 @@ export function VideoPortfolioGrid({ onSelectReel }: VideoPortfolioGridProps) {
                     type="button"
                     data-reel-id={reel.id}
                     onClick={(e) => onSelectReel(reel, e.currentTarget)}
-                    aria-label={`Play reel ${reel.number}: ${reel.title}`}
+                    aria-label={`Play work ${reel.number}: ${reel.title}`}
                     className="flex w-full flex-col text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D4D]"
                   >
                     <div className="relative aspect-video w-full overflow-hidden rounded-[2px] border cinema-rule bg-[#0A0304] transition-colors duration-300 group-hover:border-[#E61919]">

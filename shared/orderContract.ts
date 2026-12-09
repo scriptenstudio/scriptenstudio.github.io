@@ -170,7 +170,7 @@ export function getUsageRightsTiersForScope(
       {
         id: 'commercial',
         label: 'Aftermovie & Organic Social Recap',
-        sublabel: 'Event aftermovies, lineup recap reels & organic Instagram/YouTube channels',
+        sublabel: 'Event aftermovies, lineup recap videos & organic Instagram/YouTube channels',
         priceUsd: aftermoviePrice,
         badge: `+$${aftermoviePrice}`,
         contractText: 'Official festival aftermovies, organic web & non-paid social recaps (perpetual).',
@@ -284,22 +284,22 @@ export const VOCAL_TONES: { id: VocalToneId; label: string; sublabel: string }[]
   {
     id: 'commercial_confident',
     label: 'Natural & Confident Commercial Read',
-    sublabel: 'Neutral English · Steady, conversational clarity for ads and brand spots',
+    sublabel: 'Rounded Deep English · Steady, warm clarity for ads and brand spots',
   },
   {
     id: 'festival_hype',
     label: 'Mainstage Live Event & DJ Hype',
-    sublabel: 'Neutral English · Big-room punch for festival openers and artist walkouts',
+    sublabel: 'Rounded Deep English · Big-room punch for festival openers and artist walkouts',
   },
   {
     id: 'documentary_deep',
     label: 'Low Documentary Storyteller',
-    sublabel: 'Neutral English · Calm, unhurried baritone pacing for long-form YouTube & film',
+    sublabel: 'Rounded Deep English · Calm, resonant baritone pacing for long-form YouTube & film',
   },
   {
     id: 'dramatic_promo',
     label: 'Trailer & Promo Deep Register',
-    sublabel: 'Neutral English · Heavy low-end presence with deliberate dramatic pauses',
+    sublabel: 'Rounded Deep English · Heavy chest resonance with deliberate dramatic pauses',
   },
 ];
 
@@ -610,7 +610,7 @@ export function calculateOrderQuote(params: {
       label: baseTitle,
       detail: audienceTier
         ? `Includes up to ${audienceTier.includedTracks} cue-named artist tracks & ${audienceTier.includedWords} words · Live venue PA · Audition WAV + MP3`
-        : 'Isolated Neutral English voiceover · 48kHz / 24-bit WAV + 320kbps MP3',
+        : 'Isolated Rounded Deep English voiceover · 48kHz / 24-bit WAV + 320kbps MP3',
       amountUsd: effectiveBasePriceUsd,
     },
   ];
@@ -809,7 +809,7 @@ export function buildProductionBriefText(params: {
     `• Service: ${params.quote.category.label}${
       params.quote.audienceTier ? ` (${params.quote.audienceTier.label})` : ''
     }`,
-    `• Accent & Tone: Neutral / Transatlantic English · ${params.toneLabel}`,
+    `• Accent & Tone: Rounded Deep English · ${params.toneLabel}`,
     `• Scope: Up to ${params.quote.billedWords} words${
       params.quote.category.id === 'festivals'
         ? ` · ${params.quote.festivalTrackCount} audio ${params.quote.festivalTrackCount === 1 ? 'track' : 'tracks'}`

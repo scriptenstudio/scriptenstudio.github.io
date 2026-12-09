@@ -19,20 +19,19 @@ export interface VideoReelItem {
 export const REEL_CATEGORIES: ReelCategory[] = ['All', 'Festivals', 'Commercials', 'Film'];
 
 export const PORTFOLIO_REELS: VideoReelItem[] = [
-  // Live Mainstage Festival Intro Captures (self-hosted 16:9 WebP posters)
+  // Live Mainstage Festival Intro Captures (self-hosted ~1-min MP4 demos & 16:9 WebP posters)
   {
     number: '01',
     id: 'yt-adf-samski',
     title: 'ADF Samski — Live Mainstage',
     subtitle: 'Urban Festival · Hasselt',
     category: 'Festivals',
-    kind: 'youtube',
-    youtubeId: 'ukecEeRSSCA',
-    youtubeUrl: 'https://www.youtube.com/watch?v=ukecEeRSSCA',
+    kind: 'local',
+    videoSrc: '/video/yt-adf-samski.mp4',
     posterSrc: '/posters/yt-adf-samski.webp',
     durationLabel: '01:14',
     tagLabel: 'Live Mainstage',
-    isLiveYouTube: true,
+    isLiveYouTube: false,
   },
   {
     number: '02',
@@ -40,13 +39,12 @@ export const PORTFOLIO_REELS: VideoReelItem[] = [
     title: 'Rijck — Live Mainstage',
     subtitle: 'Urban Festival · Hasselt',
     category: 'Festivals',
-    kind: 'youtube',
-    youtubeId: 'oaL76A8-bK8',
-    youtubeUrl: 'https://www.youtube.com/watch?v=oaL76A8-bK8',
+    kind: 'local',
+    videoSrc: '/video/yt-rijck.mp4',
     posterSrc: '/posters/yt-rijck.webp',
     durationLabel: '01:02',
     tagLabel: 'Live Mainstage',
-    isLiveYouTube: true,
+    isLiveYouTube: false,
   },
   {
     number: '03',
@@ -54,13 +52,12 @@ export const PORTFOLIO_REELS: VideoReelItem[] = [
     title: 'Ronnie Flex — Live Mainstage',
     subtitle: 'Urban Festival · Hasselt',
     category: 'Festivals',
-    kind: 'youtube',
-    youtubeId: 'YQqfI-PhlcA',
-    youtubeUrl: 'https://www.youtube.com/watch?v=YQqfI-PhlcA',
+    kind: 'local',
+    videoSrc: '/video/yt-ronnie-flex.mp4',
     posterSrc: '/posters/yt-ronnie-flex.webp',
     durationLabel: '01:04',
     tagLabel: 'Live Mainstage',
-    isLiveYouTube: true,
+    isLiveYouTube: false,
   },
   {
     number: '04',
@@ -68,13 +65,12 @@ export const PORTFOLIO_REELS: VideoReelItem[] = [
     title: 'Josylvio — Live Mainstage',
     subtitle: 'Urban Festival · Hasselt',
     category: 'Festivals',
-    kind: 'youtube',
-    youtubeId: 'd6Nf9iMl5jA',
-    youtubeUrl: 'https://www.youtube.com/watch?v=d6Nf9iMl5jA',
+    kind: 'local',
+    videoSrc: '/video/yt-josylvio.mp4',
     posterSrc: '/posters/yt-josylvio.webp',
     durationLabel: '01:04',
     tagLabel: 'Live Mainstage',
-    isLiveYouTube: true,
+    isLiveYouTube: false,
   },
 
   // Stage Walkout & Commercial/Narrative Captures

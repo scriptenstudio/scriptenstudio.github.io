@@ -466,7 +466,7 @@ export async function generateStudioInvoicePdf(payload: InvoicePdfPayload): Prom
           : ''
       }`,
     },
-    { text: `Accent & Tone: Neutral English · ${payload.toneLabel}` },
+    { text: `Accent & Tone: Rounded Deep English · ${payload.toneLabel}` },
     { text: `Format: ${payload.formatLabel}` },
     { text: `Due: ${dueDisplay}${payload.deliveryDate.trim() ? ` · ${turnaroundShort}` : ''}`, bold: true, color: colCrimson },
   ];

@@ -108,6 +108,20 @@
   }
 }
 
+@media (max-width: 1023px) {
+  #masthead-brand {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    pointer-events: auto !important;
+  }
+
+  #masthead-nav {
+    transform: none !important;
+    max-width: none !important;
+  }
+}
+
 .wordmark-wide {
   letter-spacing: 0.34em;
 }

@@ -338,7 +338,7 @@ function buildServerStatementPdf_(params) {
     ' words' +
     (Number(params.tracks || 1) > 1 ? ' (' + Number(params.tracks) + ' cuts)' : '') +
     '</div>' +
-    '<div style="font-size:9.5px;color:#4a4a55;margin-top:2px;">Accent &amp; Tone: Neutral English &middot; ' +
+    '<div style="font-size:9.5px;color:#4a4a55;margin-top:2px;">Accent &amp; Tone: Rounded Deep English &middot; ' +
     escapeHtml_(params.tone) +
     '</div>' +
     '<div style="font-size:9.5px;color:#4a4a55;margin-top:2px;">' +
@@ -938,7 +938,7 @@ function doPost(e) {
       projectTitle: cleanProjectTitle,
       category: String(project.category || '').trim(),
       audienceSize: String(project.audienceSize || 'Standard').trim(),
-      tone: String(project.tone || 'Neutral English').trim(),
+      tone: String(project.tone || 'Rounded Deep English').trim(),
       format: String(project.format || '48kHz / 24-Bit WAV + MP3').trim().slice(0, 70),
       licensing: String(project.licensing || 'Standard Included').trim().slice(0, 90),
       billedWords: safeBilledWords,
